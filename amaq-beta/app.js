@@ -574,8 +574,7 @@ function renderDepth() {
   view.innerHTML = `<div id="dmap"></div>
     <div class="dpanel dtop"><div class="drow"><b style="white-space:nowrap">🎣 عمق الصيد</b><span id="dlab" style="color:var(--sand);font-weight:800;white-space:nowrap">${rng[0]}–${rng[1]} م</span></div>
       <div class="drow"><span class="note">من</span><input type="range" id="dmin" min="5" max="400" step="5" value="${rng[0]}"><span class="note">إلى</span><input type="range" id="dmax" min="10" max="600" step="5" value="${rng[1]}"></div>
-      <div class="dlegend"><span><i style="background:rgba(0,200,160,.8)"></i>عمق صيدك</span><span><i style="background:#08355f"></i>خطوط الأعماق بالأرقام</span><span><i style="background:#ff8c1e"></i>حدود عمقك</span><span id="dstat"></span></div></div>
-    <div class="dbase"><button data-b="ocean">🗺️ خريطة</button><button data-b="sat">🛰️ قمر صناعي</button><button data-b="relief">⛰️ تضاريس</button></div>
+      <div class="dlegend"><span><i style="background:#2fc4a3"></i>عمق صيدك</span><span><i style="background:#ff7a00"></i>حدوده</span><span><i style="background:linear-gradient(90deg,#cdeeff,#55a4e4,#183f74)"></i>ضحل ← عميق</span><span id="dstat"></span></div></div>
     <button class="dfab" id="dme" style="bottom:calc(86px + var(--safe-b))">📍</button>
     <div class="dpanel dbot hidden" id="dinfo"></div>`;
   $("#dmin").oninput = $("#dmax").oninput = e => {
@@ -591,15 +590,12 @@ function renderDepth() {
     if (!window.L) return setTimeout(go, 300);
     if (DM) { DM.remove(); DM = null; }
     const c = S.loc ? [S.loc.lat, S.loc.lng] : [23.6, 58.6];
-    DM = L.map("dmap", { zoomControl: false, attributionControl: true }).setView(c, 9);
-    const ocean = L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, GEBCO, NOAA", maxZoom: 16, maxNativeZoom: 13 });
-    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 17 });
-    const relief = L.tileLayer.wms(GEBCO, { layers: "GEBCO_2026", format: "image/png", version: "1.3.0", attribution: "GEBCO 2026", maxZoom: 16 });
-    const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri", maxZoom: 16, maxNativeZoom: 13 });
-    const bases = { ocean, sat, relief }; let cur = store.get("dBase", "ocean"); if (!bases[cur]) cur = "ocean";
-    bases[cur].addTo(DM); labels.addTo(DM);
-    const setBase = k => { DM.removeLayer(bases[cur]); cur = k; store.set("dBase", k); bases[k].addTo(DM); bases[k].bringToBack(); document.querySelectorAll(".dbase button").forEach(b => b.classList.toggle("on", b.dataset.b === k)); paintDepth(); };
-    document.querySelectorAll(".dbase button").forEach(b => { b.classList.toggle("on", b.dataset.b === cur); b.onclick = () => setBase(b.dataset.b); });
+    DM = L.map("dmap", { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 14 }).setView(c, 9);
+    DM.attributionControl.setPrefix(false); DM.attributionControl.addAttribution("بيانات الأعماق: GEBCO / NOAA");
+    // أسماء الأماكن بالعربي من قائمة المواقع
+    window.TAYAR_COUNTRIES.forEach(cn => cn.regions.forEach(r => r.spots.forEach(sp => {
+      L.marker([sp[1], sp[2]], { interactive: false, keyboard: false, icon: L.divIcon({ className: "dplace", html: `<span>${sp[0]}</span>`, iconSize: null }) }).addTo(DM);
+    })));
     DM.on("moveend", () => { clearTimeout(dTimer); dTimer = setTimeout(loadDepthGrid, 350); });
     DM.on("click", e => depthAt(e.latlng.lat, e.latlng.lng));
     loadDepthGrid();
@@ -609,9 +605,9 @@ function renderDepth() {
 async function loadDepthGrid() {
   if (!DM || !document.getElementById("dmap")) return;
   const z = DM.getZoom(), st = $("#dstat");
-  if (z < 7) { if (DG && DG.ov) DM.removeLayer(DG.ov); DG = null; if (st) st.textContent = "• قرّب الخريطة عشان تطلع الخطوط"; return; }
-  const b = DM.getBounds(), sz = DM.getSize(), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
-  const sc = Math.min(1.6, 900 / Math.max(sz.x, sz.y)), W = Math.round(sz.x * sc), H = Math.round(sz.y * sc);
+  if (z < 6) { if (st) st.textContent = "• قرّب الخريطة"; return; }
+  const b = DM.getBounds().pad(0.3), sz = DM.getSize().multiplyBy(1.6), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
+  const sc = Math.min(1.2, 1000 / Math.max(sz.x, sz.y)), W = Math.round(sz.x * sc), H = Math.round(sz.y * sc);
   const id = ++dReq; if (st) st.textContent = "• نحمّل الأعماق…";
   const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
   try {
@@ -624,62 +620,69 @@ async function loadDepthGrid() {
     paintDepth(); if (st) st.textContent = "";
   } catch (e) { console.error(e); if (st) st.textContent = "• ما قدرنا نحمّل الأعماق"; }
 }
+const BANDS = [[0, "#cdeeff"], [10, "#b3e3ff"], [20, "#97d4fb"], [50, "#76bff2"], [100, "#55a4e4"], [200, "#3b88d0"], [500, "#2a6cb5"], [1000, "#1f5596"], [2000, "#183f74"]];
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const BANDRGB = BANDS.map(b => [b[0], hex(b[1])]);
+const LAND = hex("#efe4cc");
 function paintDepth() {
   if (!DG || !DM || !document.getElementById("dmap")) return;
   const [lo, hi] = store.get("dRange", [60, 150]), { v, W, H } = DG, K = 2;
   const cv = document.createElement("canvas"); cv.width = W * K; cv.height = H * K;
   const x = cv.getContext("2d");
   const Z = new Float32Array(W * H); for (let i = 0; i < W * H; i++) Z[i] = -v[i];
-  // تظليل عمق الصيد (بكسلات ناعمة)
+  // ألوان الأعماق (خريطة رسومية)
   const sm = document.createElement("canvas"); sm.width = W; sm.height = H;
   const sx = sm.getContext("2d"), im = sx.createImageData(W, H), d = im.data;
-  for (let i = 0; i < W * H; i++) { const z = Z[i]; if (z >= lo && z <= hi) { d[i * 4] = 0; d[i * 4 + 1] = 200; d[i * 4 + 2] = 160; d[i * 4 + 3] = 105; } }
-  sx.putImageData(im, 0, 0); x.imageSmoothingEnabled = true; x.drawImage(sm, 0, 0, W * K, H * K);
-  // خطوط الأعماق (marching squares)
+  for (let i = 0; i < W * H; i++) {
+    const z = Z[i], o = i * 4; let c = LAND;
+    if (z > 0) { c = BANDRGB[0][1]; for (const [lv, col] of BANDRGB) if (z >= lv) c = col; }
+    let r = c[0], g = c[1], bb = c[2];
+    if (z > 0 && z >= lo && z <= hi) { r = r * .45 + 0 * .55; g = g * .45 + 210 * .55; bb = bb * .45 + 165 * .55; }
+    d[o] = r; d[o + 1] = g; d[o + 2] = bb; d[o + 3] = 255;
+  }
+  sx.putImageData(im, 0, 0); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sm, 0, 0, W * K, H * K);
   const iso = (lv) => {
-    x.beginPath();
+    const pts = []; x.beginPath();
     for (let yy = 0; yy < H - 1; yy++) for (let xx = 0; xx < W - 1; xx++) {
       const a = Z[yy * W + xx], b = Z[yy * W + xx + 1], c = Z[(yy + 1) * W + xx + 1], e = Z[(yy + 1) * W + xx];
       const idx = (a > lv ? 8 : 0) | (b > lv ? 4 : 0) | (c > lv ? 2 : 0) | (e > lv ? 1 : 0);
       if (idx === 0 || idx === 15) continue;
       const t = (p, q) => (lv - p) / ((q - p) || 1e-6);
       const T = [(xx + t(a, b)) * K, yy * K], R = [(xx + 1) * K, (yy + t(b, c)) * K], B = [(xx + t(e, c)) * K, (yy + 1) * K], Lf = [xx * K, (yy + t(a, e)) * K];
-      const seg = (P, Q) => { x.moveTo(P[0], P[1]); x.lineTo(Q[0], Q[1]); };
+      const seg = (P, Q) => { x.moveTo(P[0], P[1]); x.lineTo(Q[0], Q[1]); pts.push(P); };
       switch (idx) {
         case 1: case 14: seg(Lf, B); break; case 2: case 13: seg(B, R); break; case 3: case 12: seg(Lf, R); break;
         case 4: case 11: seg(T, R); break; case 6: case 9: seg(T, B); break; case 7: case 8: seg(Lf, T); break;
         case 5: seg(Lf, T); seg(B, R); break; case 10: seg(T, R); seg(Lf, B); break;
       }
     }
-    x.stroke();
+    return pts;
   };
   x.lineCap = "round"; x.lineJoin = "round";
-  const darkBase = store.get("dBase", "ocean") !== "ocean";
-  const lineC = darkBase ? "255,255,255" : "8,45,85";
   const LBL = [];
-  const isoL = (lv) => { const pts = []; const oldMove = x.moveTo.bind(x); x.moveTo = (a, b) => { pts.push([a, b]); oldMove(a, b); }; iso(lv); x.moveTo = oldMove; return pts; };
   for (const lv of CONTOURS) {
     const major = lv === 100 || lv === 500 || lv === 1000;
-    x.strokeStyle = `rgba(${lineC},${major ? .95 : .7})`; x.lineWidth = (major ? 2.4 : 1.4) * K / 2;
-    const pts = isoL(lv);
-    // أرقام على الخطوط: نقاط متباعدة
-    const gap = 230;
-    pts.forEach(p => { if (LBL.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > gap)) LBL.push([p[0], p[1], lv]); });
+    const pts = iso(lv);
+    x.strokeStyle = lv >= 200 ? "rgba(255,255,255,.85)" : "rgba(10,60,110,.75)"; x.lineWidth = major ? 2.6 : 1.5; x.stroke();
+    for (let k = 0; k < pts.length; k += 7) { const p = pts[k]; if (p[0] < 40 || p[1] < 40 || p[0] > W * K - 40 || p[1] > H * K - 40) continue; if (LBL.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > (q[2] === lv ? 320 : 95))) LBL.push([p[0], p[1], lv]); }
   }
-  x.strokeStyle = "rgba(255,140,30,.98)"; x.lineWidth = 2.6 * K / 2; x.setLineDash([8 * K / 2, 6 * K / 2]); iso(lo); iso(hi); x.setLineDash([]);
-  x.font = "800 27px Tajawal, sans-serif"; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle";
+  // خط الساحل
+  iso(0.5); x.strokeStyle = "#5b4a2e"; x.lineWidth = 2.4; x.stroke();
+  // حدود عمق الصيد
+  x.setLineDash([10, 7]); iso(lo); iso(hi); x.strokeStyle = "#ff7a00"; x.lineWidth = 3; x.stroke(); x.setLineDash([]);
+  x.font = "800 26px Tajawal, sans-serif"; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle";
   LBL.forEach(([px, py, lv]) => {
-    const t = lv + " م", w = x.measureText(t).width + 16, h = 36;
-    x.fillStyle = darkBase ? "rgba(5,24,43,.85)" : "rgba(255,255,255,.9)"; x.beginPath(); x.roundRect ? x.roundRect(px - w / 2, py - h / 2, w, h, h / 2) : x.rect(px - w / 2, py - h / 2, w, h); x.fill();
-    x.fillStyle = darkBase ? "#fff" : "#08355f"; x.fillText(t, px, py + 1);
+    const t = lv + " م", w = x.measureText(t).width + 16, h = 34;
+    x.fillStyle = lv >= 200 ? "#163f6e" : "#ffffff"; x.beginPath(); if (x.roundRect) x.roundRect(px - w / 2, py - h / 2, w, h, h / 2); else x.rect(px - w / 2, py - h / 2, w, h); x.fill();
+    x.fillStyle = lv >= 200 ? "#ffffff" : "#0b3d66"; x.fillText(t, px, py + 1);
   });
   if (DG.ov) DM.removeLayer(DG.ov);
-  DG.ov = L.imageOverlay(cv.toDataURL(), DG.bounds, { opacity: 1, interactive: false }).addTo(DM);
+  DG.ov = L.imageOverlay(cv.toDataURL("image/png"), DG.bounds, { opacity: 1, interactive: false }).addTo(DM);
 }
 async function depthAt(lat, lng) {
   if (dMarker) DM.removeLayer(dMarker);
   dMarker = L.circleMarker([lat, lng], { radius: 9, color: "#f4d58d", weight: 3, fillColor: "#05182b", fillOpacity: .9 }).addTo(DM);
-  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); document.querySelector(".dbase").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
+  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
   let z = null;
   try {
     const g = encodeURIComponent(JSON.stringify({ x: lng, y: lat, spatialReference: { wkid: 4326 } }));
@@ -695,7 +698,7 @@ async function depthAt(lat, lng) {
     ${land ? "" : `<div style="font-size:14px;margin-top:2px">${depthClass(dd)}</div>`}
     ${land ? "" : `<div class="dbtns"><button class="btn" id="dj">🎣 احسب الجيج لـ ${dd} م</button><button class="btn ghost" id="df">🌊 حالة البحر هنا</button></div>`}
     <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO/NOAA — للصيد وما يصلح للملاحة</div>`;
-  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); document.querySelector(".dbase").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
+  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
     $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
     $("#df").onclick = () => setLocFromPoint(lat, lng, "today");

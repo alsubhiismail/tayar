@@ -140,7 +140,7 @@ nav.tabs button.on{color:var(--teal)}
 .ob .tabsw button.on{background:var(--teal);color:#032a28;font-weight:800}
 .fade{animation:fd .35s ease}
 @keyframes fd{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#dmap{position:fixed;left:0;right:0;top:var(--hdr,132px);bottom:calc(66px + var(--safe-b));z-index:1;background:#0a2a4a}
+#dmap{position:fixed;left:0;right:0;top:var(--hdr,132px);bottom:calc(66px + var(--safe-b));z-index:1;background:#efe4cc}
 .dpanel{position:fixed;left:10px;right:10px;z-index:30;background:rgba(8,30,52,.94);border:1px solid var(--line);border-radius:16px;padding:10px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .dtop{top:calc(var(--hdr,132px) + 8px)}
 .dbot{bottom:calc(76px + var(--safe-b))}
@@ -151,7 +151,8 @@ nav.tabs button.on{color:var(--teal)}
 .dbig{font-size:34px;font-weight:800;color:var(--sand)}
 .dbtns{display:flex;gap:8px;margin-top:8px}.dbtns .btn{padding:10px;font-size:14px}
 .dfab{position:fixed;left:14px;z-index:31;width:48px;height:48px;border-radius:14px;background:var(--teal);color:#032a28;font-size:22px;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-.leaflet-container{font-family:inherit}
+.leaflet-container{font-family:inherit;background:#efe4cc}
+.dplace span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font-weight:800;font-size:13px;color:#3d2f17;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}
 .dbase{position:fixed;right:10px;bottom:calc(86px + var(--safe-b));z-index:31;display:flex;gap:6px}
 .dbase button{padding:8px 10px;border-radius:12px;background:rgba(8,30,52,.92);border:1px solid var(--line);font-size:12px;font-weight:700}
 .dbase button.on{background:var(--teal);color:#032a28;border-color:var(--teal)}
