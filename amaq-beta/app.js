@@ -655,7 +655,8 @@ const BANDRGB = BANDS.map(b => [b[0], hex(b[1])]);
 const LAND = hex("#efe4cc");
 function paintDepth() {
   if (!DG || !DM || !document.getElementById("dmap")) return;
-  const [lo, hi] = store.get("dRange", [60, 150]), { v, W, H } = DG, K = 2;
+  const [lo, hi] = store.get("dRange", [60, 150]), { v, W, H } = DG, K = W < 400 ? 3 : 2;
+  const PX = (W * K) / (DM.getSize().x * 1.6 * 1.0);  // بكسل الرسم لكل بكسل شاشة
   const cv = document.createElement("canvas"); cv.width = W * K; cv.height = H * K;
   const x = cv.getContext("2d");
   const Z = new Float32Array(W * H); for (let i = 0; i < W * H; i++) Z[i] = -v[i];
@@ -692,16 +693,16 @@ function paintDepth() {
   for (const lv of CONTOURS) {
     const major = lv === 100 || lv === 500 || lv === 1000;
     const pts = iso(lv);
-    x.strokeStyle = lv >= 200 ? "rgba(255,255,255,.85)" : "rgba(10,60,110,.75)"; x.lineWidth = major ? 2.6 : 1.5; x.stroke();
-    for (let k = 0; k < pts.length; k += 7) { const p = pts[k]; if (p[0] < 40 || p[1] < 40 || p[0] > W * K - 40 || p[1] > H * K - 40) continue; if (LBL.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > (q[2] === lv ? 320 : 95))) LBL.push([p[0], p[1], lv]); }
+    x.strokeStyle = lv >= 200 ? "rgba(255,255,255,.85)" : "rgba(10,60,110,.75)"; x.lineWidth = (major ? 1.4 : 0.8) * PX; x.stroke();
+    for (let k = 0; k < pts.length; k += 7) { const p = pts[k]; if (p[0] < 20 * PX || p[1] < 20 * PX || p[0] > W * K - 20 * PX || p[1] > H * K - 20 * PX) continue; if (LBL.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > (q[2] === lv ? 150 * PX : 45 * PX))) LBL.push([p[0], p[1], lv]); }
   }
   // خط الساحل
-  iso(0.5); x.strokeStyle = "#5b4a2e"; x.lineWidth = 2.4; x.stroke();
+  iso(0.5); x.strokeStyle = "#5b4a2e"; x.lineWidth = 1.3 * PX; x.stroke();
   // حدود عمق الصيد
-  x.setLineDash([10, 7]); iso(lo); iso(hi); x.strokeStyle = "#ff7a00"; x.lineWidth = 3; x.stroke(); x.setLineDash([]);
-  x.font = "800 26px Tajawal, sans-serif"; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.setLineDash([5 * PX, 3.5 * PX]); iso(lo); iso(hi); x.strokeStyle = "#ff7a00"; x.lineWidth = 1.6 * PX; x.stroke(); x.setLineDash([]);
+  x.font = `800 ${Math.round(12 * PX)}px Tajawal, sans-serif`; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle";
   LBL.forEach(([px, py, lv]) => {
-    const t = lv + " م", w = x.measureText(t).width + 16, h = 34;
+    const t = lv + " م", w = x.measureText(t).width + 8 * PX, h = 17 * PX;
     x.fillStyle = lv >= 200 ? "#163f6e" : "#ffffff"; x.beginPath(); if (x.roundRect) x.roundRect(px - w / 2, py - h / 2, w, h, h / 2); else x.rect(px - w / 2, py - h / 2, w, h); x.fill();
     x.fillStyle = lv >= 200 ? "#ffffff" : "#0b3d66"; x.fillText(t, px, py + 1);
   });
