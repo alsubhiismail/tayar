@@ -602,23 +602,52 @@ function renderDepth() {
   };
   go();
 }
+function dLoader(msg, retry) {
+  let el = document.getElementById("dload");
+  if (!msg) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "dload"; document.getElementById("view").appendChild(el); }
+  el.innerHTML = `<div class="spin" style="${retry ? "display:none" : ""}"></div><div>${msg}</div>${retry ? `<button class="btn" id="dretry" style="margin-top:10px;width:auto;padding:10px 18px">حاول مرة ثانية</button>` : ""}`;
+  if (retry) $("#dretry").onclick = () => { dLoader(null); loadDepthGrid(); };
+}
+async function fetchGrid(p1, p2, W, H, id) {
+  const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
+  for (let k = 0; k < 2; k++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
+    try {
+      const r = await fetch(u, { signal: ac.signal }); clearTimeout(to); if (!r.ok) throw new Error(r.status);
+      const tiff = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer());
+      const img = await tiff.getImage(), ras = await img.readRasters({ interleave: true });
+      return { v: ras, W: img.getWidth(), H: img.getHeight() };
+    } catch (e) { clearTimeout(to); if (id !== dReq) return null; if (k === 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
+  }
+}
 async function loadDepthGrid() {
   if (!DM || !document.getElementById("dmap")) return;
+  if (!window.GeoTIFF) { dLoader("نجهز الخريطة…"); return setTimeout(loadDepthGrid, 500); }
   const z = DM.getZoom(), st = $("#dstat");
   if (z < 6) { if (st) st.textContent = "• قرّب الخريطة"; return; }
   const b = DM.getBounds().pad(0.3), sz = DM.getSize().multiplyBy(1.6), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
-  const sc = Math.min(1.2, 1000 / Math.max(sz.x, sz.y)), W = Math.round(sz.x * sc), H = Math.round(sz.y * sc);
-  const id = ++dReq; if (st) st.textContent = "• نحمّل الأعماق…";
-  const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
+  const id = ++dReq, first = !DG;
+  if (first) dLoader("نحمّل خريطة الأعماق…");
   try {
-    const r = await fetch(u); if (!r.ok) throw new Error(r.status);
-    const tiff = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer());
-    const img = await tiff.getImage(), ras = await img.readRasters({ interleave: true });
-    if (id !== dReq) return;
+    // مرحلة 1: سريعة وخفيفة
+    const s1 = Math.min(1, 260 / Math.max(sz.x, sz.y));
+    const g1 = await fetchGrid(p1, p2, Math.round(sz.x * s1), Math.round(sz.y * s1), id);
+    if (!g1 || id !== dReq) return;
     if (DG && DG.ov) DM.removeLayer(DG.ov);
-    DG = { v: ras, W: img.getWidth(), H: img.getHeight(), p1, p2, bounds: b, ov: null };
-    paintDepth(); if (st) st.textContent = "";
-  } catch (e) { console.error(e); if (st) st.textContent = "• ما قدرنا نحمّل الأعماق"; }
+    DG = Object.assign(g1, { p1, p2, bounds: b, ov: null }); paintDepth(); dLoader(null);
+    if (st) st.textContent = "• نضبط التفاصيل…";
+    // مرحلة 2: تفاصيل أدق
+    const s2 = Math.min(1, 640 / Math.max(sz.x, sz.y));
+    const g2 = await fetchGrid(p1, p2, Math.round(sz.x * s2), Math.round(sz.y * s2), id);
+    if (!g2 || id !== dReq) return;
+    const old = DG.ov; DG = Object.assign(g2, { p1, p2, bounds: b, ov: old }); paintDepth();
+    if (st) st.textContent = "";
+  } catch (e) {
+    console.error(e); if (id !== dReq) return;
+    if (st) st.textContent = "";
+    if (!DG) dLoader("ما قدرنا نحمّل الأعماق — تأكد من الإنترنت", true); else toast("ما قدرنا نحدّث الأعماق لهالمنطقة");
+  }
 }
 const BANDS = [[0, "#cdeeff"], [10, "#b3e3ff"], [20, "#97d4fb"], [50, "#76bff2"], [100, "#55a4e4"], [200, "#3b88d0"], [500, "#2a6cb5"], [1000, "#1f5596"], [2000, "#183f74"]];
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

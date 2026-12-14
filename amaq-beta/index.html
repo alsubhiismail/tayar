@@ -152,6 +152,8 @@ nav.tabs button.on{color:var(--teal)}
 .dbtns{display:flex;gap:8px;margin-top:8px}.dbtns .btn{padding:10px;font-size:14px}
 .dfab{position:fixed;left:14px;z-index:31;width:48px;height:48px;border-radius:14px;background:var(--teal);color:#032a28;font-size:22px;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .leaflet-container{font-family:inherit;background:#efe4cc}
+#dload{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;background:rgba(8,30,52,.95);border:1px solid var(--teal);border-radius:18px;padding:20px 24px;text-align:center;font-size:15px;font-weight:700;min-width:230px}
+#dload .spin{margin-bottom:10px}
 .dplace span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font-weight:800;font-size:13px;color:#3d2f17;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}
 .dbase{position:fixed;right:10px;bottom:calc(86px + var(--safe-b));z-index:31;display:flex;gap:6px}
 .dbase button{padding:8px 10px;border-radius:12px;background:rgba(8,30,52,.92);border:1px solid var(--line);font-size:12px;font-weight:700}
@@ -188,9 +190,9 @@ nav.tabs button.on{color:var(--teal)}
 <div id="onboard" class="ob hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script src="spots.js"></script>
+<script src="spots.js?v=4"></script>
 <script src="seasons.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
