@@ -395,6 +395,8 @@ function renderDay() {
     }).join("")}</div></div>`;
   }
   html += astroCard(A);
+  html += `<a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;background:linear-gradient(135deg,#3b1f5c,#7a1f4f 55%,#b8571f)"><span style="font-size:34px">🎣</span><span style="flex:1"><b style="font-size:16px">تعلّم الصيد من الصفر للاحتراف</b><br><span style="font-size:13px;opacity:.9">سلسلة كاملة على إنستقرام <bdi dir="ltr">@alsubhi_ismail</bdi></span></span><span style="font-size:20px">‹</span></a>
+    <a href="https://alsubhiismail.github.io/samak/" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span style="font-size:30px">📸</span><span style="flex:1"><b>تطبيق «صيدتي»</b><br><span class="note">صوّر صيدتك ويعطيك اسمها ومعلوماتها</span></span><span style="font-size:20px">‹</span></a>`;
   html += `<p class="note" style="text-align:center">آخر تحديث: ${fmtDate(S.data.ts)} ${fmtT(S.data.ts)}${S.offline ? " • 📴 بدون إنترنت — آخر بيانات محفوظة" : ""}<br>المصدر: Open-Meteo / Copernicus • القراءات للاسترشاد وما تغني عن النشرات الرسمية</p>`;
   view.innerHTML = html;
   const hx = $("#iosHint button"); if (hx) hx.onclick = () => { store.set("hintOff", true); $("#iosHint").remove(); };
@@ -645,7 +647,7 @@ async function shareCard() {
   x.fillText(D.best.map(b => `${fmtT(b.from)}–${fmtT(b.to)}`).join("   •   "), 1000, 1115);
   const tt = D.tides.slice(0, 4).map(t => `${t.hi ? "مد" : "جزر"} ${fmtT(t.t)}`).join("  •  ");
   if (tt) { x.fillStyle = "#8fb0cf"; x.font = F(500, 30); x.fillText("🌊 " + tt, 1000, 1170); }
-  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("حمّل تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1290);
+  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.direction = "ltr"; x.fillText("@alsubhi_ismail 📸", 540, 1312); x.direction = "rtl";
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
   const file = new File([blob], "tayar.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -667,7 +669,7 @@ const SLIDES = [
   { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
   { art: "📅", t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:", steps: "• <b style='color:#2ecc71'>توقعات قريبة</b> — أول 3 أيام<br>• <b style='color:#f5c542'>متوسطة المدى</b> — اليوم 4 و5<br>• <b style='color:#ff8c42'>بعيدة المدى</b> — 6 إلى 10<br>• <b style='color:#8a9bb0'>مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ" },
   { art: "🎣", t: "كم جرام الجيج؟", p: "من تبويب <b>الجيج</b>: اكتب العمق، والتطبيق يقرأ التيار والريح ويقترح لك الوزن وطريقة الجيج. ومن <b>المواسم 🐟</b> تعرف الحظر والمواسم في كل دولة." },
-  { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true }
+  { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true, after: `<p style="margin-top:14px;font-size:14px">🎣 تعلّم الصيد من الصفر للاحتراف مع <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#f4d58d;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` }
 ];
 function showOnboarding() {
   const ob = $("#onboard"); let i = 0;
@@ -677,7 +679,7 @@ function showOnboarding() {
     : `<b>أندرويد (كروم):</b><br>1. اضغط <b>⋮</b> فوق يمين الشاشة<br>2. اختر <b>«إضافة إلى الشاشة الرئيسية»</b> أو <b>«تثبيت التطبيق»</b><br>3. اضغط <b>«تثبيت»</b> 🎉${S.installEvt ? `<br><button class="btn" id="obInstall" style="margin-top:10px">ثبّت الحين</button>` : ""}`;
   ob.innerHTML = `<button class="skip" id="obSkip">تخطي</button><div class="slides" id="obS">${SLIDES.map(s => `<div class="slide"><div class="art">${s.art}</div><h2>${s.t}</h2><p>${s.p}</p>
       ${s.steps ? `<div class="steps">${s.steps}</div>` : ""}
-      ${s.install ? `<div class="tabsw"><button data-w="ios" class="${ios ? "on" : ""}">آيفون</button><button data-w="and" class="${ios ? "" : "on"}">أندرويد</button></div><div class="steps" id="obInst">${installHTML(ios ? "ios" : "and")}</div>` : ""}</div>`).join("")}</div>
+      ${s.install ? `<div class="tabsw"><button data-w="ios" class="${ios ? "on" : ""}">آيفون</button><button data-w="and" class="${ios ? "" : "on"}">أندرويد</button></div><div class="steps" id="obInst">${installHTML(ios ? "ios" : "and")}</div>` : ""}${s.after || ""}</div>`).join("")}</div>
     <div class="dots">${SLIDES.map(() => "<i></i>").join("")}</div><button class="btn" id="obNext">التالي</button>`;
   ob.classList.remove("hidden");
   const go = n => {
