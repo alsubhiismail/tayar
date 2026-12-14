@@ -575,6 +575,7 @@ function renderDepth() {
     <div class="dpanel dtop"><div class="drow"><b style="white-space:nowrap">🎣 عمق الصيد</b><span id="dlab" style="color:var(--sand);font-weight:800;white-space:nowrap">${rng[0]}–${rng[1]} م</span></div>
       <div class="drow"><span class="note">من</span><input type="range" id="dmin" min="5" max="400" step="5" value="${rng[0]}"><span class="note">إلى</span><input type="range" id="dmax" min="10" max="600" step="5" value="${rng[1]}"></div>
       <div class="dlegend"><span><i style="background:#2fc4a3"></i>عمق صيدك</span><span><i style="background:#ff7a00"></i>حدوده</span><span><i style="background:linear-gradient(90deg,#cdeeff,#55a4e4,#183f74)"></i>ضحل ← عميق</span><span id="dstat"></span></div></div>
+    <button class="dfab" id="dwp" style="bottom:calc(146px + var(--safe-b));background:#f4d58d">⭐</button>
     <button class="dfab" id="dme" style="bottom:calc(86px + var(--safe-b))">📍</button>
     <div class="dpanel dbot hidden" id="dinfo"></div>`;
   $("#dmin").oninput = $("#dmax").oninput = e => {
@@ -598,6 +599,7 @@ function renderDepth() {
     })));
     DM.on("moveend", () => { clearTimeout(dTimer); dTimer = setTimeout(loadDepthGrid, 350); });
     DM.on("click", e => depthAt(e.latlng.lat, e.latlng.lng));
+    drawWpts(); $("#dwp").onclick = openWpts;
     loadDepthGrid();
   };
   go();
@@ -712,7 +714,7 @@ function paintDepth() {
 async function depthAt(lat, lng) {
   if (dMarker) DM.removeLayer(dMarker);
   dMarker = L.circleMarker([lat, lng], { radius: 9, color: "#f4d58d", weight: 3, fillColor: "#05182b", fillOpacity: .9 }).addTo(DM);
-  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
+  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); $("#dwp").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
   let z = null;
   try {
     const g = encodeURIComponent(JSON.stringify({ x: lng, y: lat, spatialReference: { wkid: 4326 } }));
@@ -726,18 +728,117 @@ async function depthAt(lat, lng) {
       <div><div class="note">العمق التقريبي هنا</div><div class="dbig">${land ? "يابسة" : "≈ " + dd + " م"}</div></div>
       <button id="dx" style="font-size:20px;color:var(--mute)">✕</button></div>
     ${land ? "" : `<div style="font-size:14px;margin-top:2px">${depthClass(dd)}</div>`}
-    ${land ? "" : `<div class="dbtns"><button class="btn" id="dj">🎣 احسب الجيج لـ ${dd} م</button><button class="btn ghost" id="df">🌊 حالة البحر هنا</button></div>`}
+    ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
+      <div class="dbtns"><button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button><button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
     <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO/NOAA — للصيد وما يصلح للملاحة</div>`;
-  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
+  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
     $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
     $("#df").onclick = () => setLocFromPoint(lat, lng, "today");
+    $("#dnav").onclick = () => startNav({ lat, lng, depth: dd, name: "النقطة المختارة" });
+    $("#dsave").onclick = () => { const nm = prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)); if (!nm) return; const w = wpts(); w.push({ lat, lng, depth: dd, name: nm }); store.set("wpts", w); toast("⭐ انحفظت النقطة — تلقاها في «نقاطي»"); drawWpts(); };
   }
 }
 function setLocFromPoint(lat, lng, tab) {
   const n = nearestCountry(lat, lng);
   S.tab = tab; document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   setLoc({ name: n ? "قرب " + n.near : "نقطة من الخريطة", sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat: +lat.toFixed(3), lng: +lng.toFixed(3), country: n ? n.country : "OM", region: n ? n.region : "" });
+}
+
+
+// ---------- الملاحة (GPS بدون إنترنت) ----------
+const wpts = () => store.get("wpts", []);
+let wLayer = null;
+function drawWpts() {
+  if (!DM) return; if (wLayer) DM.removeLayer(wLayer); wLayer = L.layerGroup().addTo(DM);
+  wpts().forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ className: "dwpt", html: `<b>⭐</b><span>${esc(w.name)}</span>`, iconSize: null }) })
+    .on("click", ev => { L.DomEvent.stopPropagation(ev); depthAt(w.lat, w.lng); }).addTo(wLayer));
+}
+function openWpts() {
+  const w = wpts();
+  openSheet(`<h2>⭐ نقاطي</h2>${w.length ? `<div class="list">${w.map((p, i) => `<button data-n="${i}"><span>${esc(p.name)} <span class="note">${p.depth ? "≈ " + p.depth + " م" : ""}</span></span><span><span data-go="${i}" style="color:var(--sand);font-weight:800">🧭 روح</span> &nbsp; <span class="note" data-rm="${i}">✕</span></span></button>`).join("")}</div>` : `<p class="note">ما عندك نقاط محفوظة. اضغط على أي مكان في البحر ثم «⭐ احفظ».</p>`}
+    <p class="note">النقاط محفوظة في جوالك، وتشتغل الملاحة لها بدون إنترنت.</p>`);
+  $("#sheetBody").querySelectorAll("[data-n]").forEach(b => b.onclick = e => {
+    const i = +b.dataset.n, p = wpts()[i];
+    if (e.target.dataset.rm != null) { const a = wpts(); a.splice(i, 1); store.set("wpts", a); drawWpts(); return openWpts(); }
+    closeSheet();
+    if (e.target.dataset.go != null) return startNav(p);
+    DM.setView([p.lat, p.lng], Math.max(DM.getZoom(), 11)); depthAt(p.lat, p.lng);
+  });
+}
+const R_E = 6371000;
+function distM(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dp = (c - a) * rad, dl = (d - b) * rad; const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * R_E * Math.asin(Math.sqrt(h)); }
+function brg(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dl = (d - b) * rad; const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl); return (Math.atan2(y, x) / rad + 360) % 360; }
+const NAV = { tgt: null, watch: null, heading: null, pos: null, track: [], wake: null, arrived: false, line: null, me: null };
+async function startNav(t) {
+  if (!navigator.geolocation) return toast("الجهاز ما يدعم GPS");
+  NAV.tgt = t; NAV.arrived = false; NAV.track = [];
+  const ov = document.createElement("div"); ov.id = "navov"; ov.innerHTML = `
+    <div class="navtop"><button id="navx">✕ إنهاء</button><div><div class="note">متجه إلى</div><b>${esc(t.name)}${t.depth ? " • ≈ " + t.depth + " م" : ""}</b></div></div>
+    <div class="navarrow"><div id="narr">➤</div></div>
+    <div class="navdist"><span id="ndist">—</span><small id="nunit"></small></div>
+    <div class="navgrid">
+      <div><span class="note">الاتجاه</span><b id="nbrg">—</b></div>
+      <div><span class="note">السرعة</span><b id="nspd">—</b></div>
+      <div><span class="note">توصل بعد</span><b id="neta">—</b></div>
+      <div><span class="note">دقة GPS</span><b id="nacc">—</b></div>
+    </div>
+    <div id="nhint" class="note" style="text-align:center;margin-top:10px">ننتظر إشارة GPS…</div>
+    <button class="btn ghost" id="ncomp" style="margin-top:10px">🧭 فعّل البوصلة</button>
+    <div class="note" style="text-align:center;margin-top:10px;font-size:11px">الملاحة تشتغل بالـGPS بدون إنترنت • خل الشاشة مفتوحة • للمساعدة وما تغني عن أجهزة الملاحة</div>`;
+  document.body.appendChild(ov);
+  $("#navx").onclick = stopNav;
+  const enableCompass = async () => {
+    try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return toast("ما انسمح للبوصلة"); } } catch (e) {}
+    window.addEventListener("deviceorientation", onOri, true); $("#ncomp").classList.add("hidden");
+  };
+  $("#ncomp").onclick = enableCompass;
+  if (!(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)) enableCompass();
+  try { if (navigator.wakeLock) NAV.wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+  NAV.watch = navigator.geolocation.watchPosition(onPos, e => { $("#nhint").textContent = "ما فيه إشارة GPS — اسمح بالموقع وتأكد إنك في مكان مفتوح"; }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+  if (DM) { NAV.line = L.polyline([], { color: "#ff7a00", weight: 4, dashArray: "8 8" }).addTo(DM); }
+}
+function onOri(e) {
+  let h = null;
+  if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = (360 - e.alpha) % 360;
+  if (h != null) { NAV.heading = h; updArrow(); }
+}
+function onPos(p) {
+  const c = p.coords, t = NAV.tgt; NAV.pos = c;
+  const d = distM(c.latitude, c.longitude, t.lat, t.lng), b = brg(c.latitude, c.longitude, t.lat, t.lng);
+  NAV.brg = b;
+  const nm = d / 1852;
+  if (d < 1000) { $("#ndist").textContent = Math.round(d); $("#nunit").textContent = " متر"; }
+  else { $("#ndist").textContent = (d / 1000).toFixed(d < 10000 ? 2 : 1); $("#nunit").textContent = ` كم • ${nm.toFixed(1)} ميل بحري`; }
+  $("#nbrg").textContent = Math.round(b) + "° " + ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"][Math.round(b / 45) % 8];
+  const kn = c.speed != null && c.speed >= 0 ? c.speed * 1.94384 : null;
+  $("#nspd").textContent = kn != null ? kn.toFixed(1) + " عقدة" : "—";
+  $("#neta").textContent = kn && kn > 0.8 ? (() => { const m = Math.round(d / (c.speed * 60)); return m < 60 ? m + " د" : Math.floor(m / 60) + " س " + (m % 60) + " د"; })() : "—";
+  $("#nacc").textContent = "±" + Math.round(c.accuracy) + " م";
+  if (c.heading != null && !isNaN(c.heading) && kn > 1.5 && NAV.heading == null) NAV.cog = c.heading;
+  $("#nhint").textContent = NAV.heading != null ? "السهم يأشر للنقطة — لف لين يصير السهم لفوق" : (NAV.cog != null ? "السهم حسب اتجاه حركة القارب" : "فعّل البوصلة، أو تحرك شوي عشان نعرف اتجاهك");
+  updArrow();
+  if (d < Math.max(30, c.accuracy) && !NAV.arrived) { NAV.arrived = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); toast("🎯 وصلت النقطة!", 4000); $("#nhint").textContent = "🎯 وصلت النقطة"; }
+  if (DM && NAV.line) {
+    NAV.line.setLatLngs([[c.latitude, c.longitude], [t.lat, t.lng]]);
+    if (!NAV.me) NAV.me = L.circleMarker([c.latitude, c.longitude], { radius: 8, color: "#fff", weight: 3, fillColor: "#19d3c5", fillOpacity: 1 }).addTo(DM);
+    else NAV.me.setLatLng([c.latitude, c.longitude]);
+  }
+}
+function updArrow() {
+  const el = $("#narr"); if (!el || NAV.brg == null) return;
+  const ref = NAV.heading != null ? NAV.heading : (NAV.cog != null ? NAV.cog : 0);
+  const a = (NAV.brg - ref + 360) % 360;
+  el.style.transform = `rotate(${a - 90}deg)`;
+  el.style.color = (a < 12 || a > 348) ? "#2ecc71" : "#ff9a3c";
+}
+function stopNav() {
+  if (NAV.watch != null) navigator.geolocation.clearWatch(NAV.watch); NAV.watch = null;
+  window.removeEventListener("deviceorientation", onOri, true);
+  try { NAV.wake && NAV.wake.release(); } catch (e) {} NAV.wake = null;
+  if (DM && NAV.line) DM.removeLayer(NAV.line); if (DM && NAV.me) DM.removeLayer(NAV.me); NAV.line = NAV.me = null; NAV.heading = NAV.cog = NAV.brg = null;
+  const ov = $("#navov"); if (ov) ov.remove();
 }
 
 // ---------- اختيار الموقع ----------
@@ -943,3 +1044,4 @@ load();
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
