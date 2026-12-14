@@ -638,7 +638,7 @@ async function loadDepthGrid() {
     DG = Object.assign(g1, { p1, p2, bounds: b, ov: null }); paintDepth(); dLoader(null);
     if (st) st.textContent = "• نضبط التفاصيل…";
     // مرحلة 2: تفاصيل أدق
-    const s2 = Math.min(1, 640 / Math.max(sz.x, sz.y));
+    const s2 = Math.min(1, 480 / Math.max(sz.x, sz.y));
     const g2 = await fetchGrid(p1, p2, Math.round(sz.x * s2), Math.round(sz.y * s2), id);
     if (!g2 || id !== dReq) return;
     const old = DG.ov; DG = Object.assign(g2, { p1, p2, bounds: b, ov: old }); paintDepth();
