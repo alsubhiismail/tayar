@@ -97,7 +97,7 @@ const S = {
 
 // ---------- جلب البيانات ----------
 const MARINE_VARS = "wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_level_height_msl,sea_surface_temperature,ocean_current_velocity,ocean_current_direction";
-const WX_VARS = "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation_probability";
+const WX_VARS = "weather_code,visibility,relative_humidity_2m,apparent_temperature,temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation_probability";
 async function getJSON(url, tries = 2) {
   for (let k = 0; k < tries; k++) {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000);
@@ -154,6 +154,8 @@ function build(raw, loc) {
     put(t, "wind", W.wind_speed_10m[i]); put(t, "wdir", W.wind_direction_10m[i]); put(t, "gust", W.wind_gusts_10m[i]);
     put(t, "press", W.pressure_msl[i]); put(t, "temp", W.temperature_2m[i]); put(t, "cloud", W.cloud_cover[i]);
     put(t, "rain", W.precipitation_probability ? W.precipitation_probability[i] : null);
+    put(t, "code", W.weather_code ? W.weather_code[i] : null); put(t, "vis", W.visibility ? W.visibility[i] : null);
+    put(t, "hum", W.relative_humidity_2m ? W.relative_humidity_2m[i] : null); put(t, "feels", W.apparent_temperature ? W.apparent_temperature[i] : null);
   });
   const M = raw.marine && raw.marine.hourly;
   if (M) M.time.forEach((s, i) => {
@@ -240,6 +242,10 @@ function verdictOf(d, loc) {
   const ok = h => (h.wind == null || h.wind <= 12) && (h.gust == null || h.gust <= 20) && (h.wave == null || h.wave <= 1.0);
   const fair = h => (h.wind == null || h.wind <= 17) && (h.gust == null || h.gust <= 24) && (h.wave == null || h.wave <= 1.6);
   let level = hs.every(ok) ? "g" : hs.every(fair) ? "y" : "r";
+  const storm = hs.find(h => h.code != null && h.code >= 95);
+  const fog = hs.find(h => h.vis != null && h.vis < 1000);
+  if (storm && d.tier.c !== "o" && d.tier.c !== "x") return { level: "r", ans: d.tier.c === "y" ? "لا تطلع ⛔ (مبدئي)" : "لا تطلع ⛔", why: `عواصف رعدية متوقعة الساعة ${fmtH(storm.t)} — البرق في البحر خطر، أجّل الطلعة.`, note };
+  const extra = fog ? ` 🌫️ الرؤية ضعيفة جداً الساعة ${fmtH(fog.t)} (ضباب أو غبار) — انتبه للملاحة.` : "";
   if (wave == null && wind == null) return { level: "x", ans: "لا توجد بيانات", why: "", note };
   const fw = v => v == null ? "-" : Math.round(v);
   const worst = hs.reduce((a, h) => ((h.wind || 0) / 12 + (h.wave || 0) / 1 > (a.wind || 0) / 12 + (a.wave || 0) / 1 ? h : a), hs[0]);
@@ -263,7 +269,7 @@ function verdictOf(d, loc) {
     } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
   const ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
-  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why, note };
+  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note };
 }
 function bestWindows(hs) {
   const top = hs.filter(h => h.score >= 7);
@@ -276,6 +282,22 @@ function bestWindows(hs) {
   });
   return out.sort((a, b) => b.max - a.max).slice(0, 3).sort((a, b) => a.from - b.from);
 }
+function wxInfo(code, t) {
+  const night = (() => { const h = new Date(t).getHours(); return h < 6 || h >= 18; })();
+  if (code == null) return { i: "", d: "" };
+  if (code === 0) return { i: night ? "🌙" : "☀️", d: "صافي" };
+  if (code === 1) return { i: night ? "🌙" : "🌤️", d: "غالباً صافي" };
+  if (code === 2) return { i: "⛅", d: "غائم جزئياً" };
+  if (code === 3) return { i: "☁️", d: "غائم" };
+  if (code === 45 || code === 48) return { i: "🌫️", d: "ضباب" };
+  if (code >= 51 && code <= 57) return { i: "🌦️", d: "رذاذ" };
+  if (code >= 61 && code <= 67) return { i: "🌧️", d: code >= 65 ? "مطر غزير" : "مطر" };
+  if (code >= 71 && code <= 77) return { i: "❄️", d: "ثلج" };
+  if (code >= 80 && code <= 82) return { i: "🌦️", d: "زخات مطر" };
+  if (code >= 95) return { i: "⛈️", d: "عواصف رعدية" };
+  return { i: "🌤️", d: "" };
+}
+const visDesc = v => v == null ? "" : v < 1000 ? "ضعيفة جداً" : v < 4000 ? "ضعيفة" : v < 10000 ? "متوسطة" : "ممتازة";
 const curDesc = c => c == null ? "" : c < 0.2 ? "راكد تقريباً" : c < 0.5 ? "هادي" : c < 1.0 ? "متوسط" : c < 1.6 ? "قوي" : "قوي جداً";
 
 // ---------- المواسم ----------
@@ -372,6 +394,15 @@ function renderDay() {
       <div><div class="note" style="margin-bottom:4px">أفضل أوقات ${D.i === 0 ? "اليوم" : "هذا اليوم"}:</div>
       ${D.best.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)} • ${b.max}</span>`).join("")}</div></div></div>`;
   }
+  const tmax = dmax("temp"), tmin = (() => { const v = D.hours.map(x => x.temp).filter(x => x != null); return v.length ? Math.min(...v) : null; })();
+  const dayCode = (() => { const v = D.hours.filter(x => { const hh = new Date(x.t).getHours(); return hh >= 8 && hh <= 17; }).map(x => x.code).filter(x => x != null); return v.length ? Math.max(...v.filter(c => c < 95).concat(v.some(c => c >= 95) ? [95] : [])) : null; })();
+  const W0 = far ? wxInfo(dayCode, D.t0 + 12 * HOUR) : wxInfo(h.code, h.t), rainMax = dmax("rain");
+  html += `<div class="card fade" style="display:flex;align-items:center;gap:14px">
+    <div style="font-size:52px;line-height:1">${W0.i}</div>
+    <div style="flex:1"><div class="note">الطقس ${far ? "لليوم" : lbl}</div>
+      <div style="font-size:30px;font-weight:800">${far ? (tmax != null ? Math.round(tmax) + "°" : "-") : (h.temp != null ? Math.round(h.temp) + "°" : "-")} <span style="font-size:16px;font-weight:500">${W0.d}</span></div>
+      <div class="note">${tmax != null ? `العظمى ${Math.round(tmax)}° • الصغرى ${Math.round(tmin)}°` : ""}${!far && h.feels != null ? ` • تحس كأنها ${Math.round(h.feels)}°` : ""}</div>
+      <div class="note">${!far && h.hum != null ? `💧 الرطوبة ${Math.round(h.hum)}%` : ""}${rainMax != null && rainMax >= 20 ? ` • 🌧️ احتمال مطر ${Math.round(rainMax)}%` : ""}${!far && h.vis != null ? ` • 👁️ الرؤية ${h.vis >= 10000 ? "+10" : r1(h.vis / 1000)} كم (${visDesc(h.vis)})` : ""}</div></div></div>`;
   const H = far ? { wind: dmax("wind"), gust: dmax("gust"), wave: dmax("wave"), swell: dmax("swell"), cur: davg("cur"), sst: davg("sst"), press: davg("press"), wdir: h.wdir, cdir: h.cdir } : h;
   html += `<div class="card fade"><h3>القراءات <span class="note">${far ? "قيم تقريبية لليوم" : lbl}</span></h3><div class="grid">
     <div class="tile"><div class="k">💨 الريح</div><div class="v">${tileVal(H.wind, "عقدة")}</div><div class="d">${H.wdir != null ? arrow(H.wdir, true) + " من " + dirName(H.wdir) : ""}</div></div>
@@ -391,7 +422,7 @@ function renderDay() {
       ${D.i === 0 && nextT.length ? `<p class="note" style="margin:8px 0 0">التالي: ${nextT[0].hi ? "مد عالي" : "جزر"} الساعة ${fmtT(nextT[0].t)}</p>` : ""}</div>`;
     html += `<div class="card fade"><h3>ساعة بساعة</h3><div class="hours" id="hours">${D.hours.map(x => {
       const isNow = D.i === 0 && Date.now() >= x.t && Date.now() < x.t + HOUR;
-      return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span class="note">${x.wind != null ? Math.round(x.wind) + "kn" : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "م" : ""}</span></div>`;
+      return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span>${wxInfo(x.code, x.t).i} ${x.temp != null ? Math.round(x.temp) + "°" : ""}</span><br><span class="note">${x.wind != null ? Math.round(x.wind) + "kn" : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "م" : ""}</span></div>`;
     }).join("")}</div></div>`;
   }
   html += astroCard(A);
@@ -437,7 +468,7 @@ function renderDays() {
       const ws = d.hours.map(h => h.wind).filter(v => v != null), wv = d.hours.map(h => h.wave).filter(v => v != null);
       return `<button class="day fade" data-i="${d.i}"><div class="dt"><b>${d.i === 0 ? "اليوم" : d.i === 1 ? "باكر" : fmtDay(d.t0)}</b><span>${fmtDate(d.t0)}</span></div>
         <span class="dot" style="background:${col}"></span>
-        <div class="mid"><b>${esc(d.verdict.ans)}</b><br>ريح حتى ${ws.length ? Math.round(Math.max(...ws)) : "-"} عقدة${wv.length ? ` • موج ${r1(Math.max(...wv))} م` : ""} • ${d.astro.moon.emoji}
+        <div class="mid"><b>${esc(d.verdict.ans)}</b><br>${(() => { const tt = d.hours.map(h => h.temp).filter(v => v != null); const cc = d.hours.filter(h => { const hh = new Date(h.t).getHours(); return hh >= 8 && hh <= 17; }).map(h => h.code).filter(v => v != null); return (cc.length ? wxInfo(Math.max(...cc), d.t0 + 12 * HOUR).i + " " : "") + (tt.length ? Math.round(Math.max(...tt)) + "°/" + Math.round(Math.min(...tt)) + "° • " : ""); })()}ريح حتى ${ws.length ? Math.round(Math.max(...ws)) : "-"} عقدة${wv.length ? ` • موج ${r1(Math.max(...wv))} م` : ""} • ${d.astro.moon.emoji}
         ${!far && d.best[0] ? `<br>أفضل وقت ${fmtT(d.best[0].from)}` : ""}</div>
         <div style="display:flex;flex-direction:column;align-items:center;gap:4px">${far ? "" : `<span class="score">${d.maxScore}</span>`}<span class="badge b-${d.tier.c}">${d.tier.label}</span></div></button>`;
     }).join("") + `<p class="note" style="text-align:center;margin-top:12px">بعد 16 يوم: استخدم <b>التخطيط 🌙</b> لحسابات القمر وأفضل الأيام لأي تاريخ.</p>`;
@@ -642,7 +673,7 @@ async function shareCard() {
   x.fillStyle = col; roundRect(x, 80, 370, 920, 230, 36); x.fill();
   x.fillStyle = "#fff"; x.font = F(800, 70); x.fillText(V.ans.replace(" (مبدئي)", ""), 1000, 470);
   x.font = F(500, 32); wrap(x, V.why, 1000, 530, 860, 44);
-  const tiles = [["💨 الريح", h.wind != null ? Math.round(h.wind) + " عقدة" : "-"], ["🌊 الموج", h.wave != null ? r1(h.wave) + " م" : "-"], ["🧭 التيار", h.cur != null ? r1(h.cur) + " عقدة" : "-"], ["🌡️ الماء", h.sst != null ? Math.round(h.sst) + "°" : "-"]];
+  const tiles = [["💨 الريح", h.wind != null ? Math.round(h.wind) + " عقدة" : "-"], ["🌊 الموج", h.wave != null ? r1(h.wave) + " م" : "-"], ["🧭 التيار", h.cur != null ? r1(h.cur) + " عقدة" : "-"], [(wxInfo(h.code, h.t).i || "🌡️") + " الجو", h.temp != null ? Math.round(h.temp) + "°" + (h.sst != null ? " • ماء " + Math.round(h.sst) + "°" : "") : "-"]];
   tiles.forEach((t, i) => {
     const cx = 1000 - (i % 2) * 460, cy = 650 + Math.floor(i / 2) * 170;
     x.fillStyle = "#123a60"; roundRect(x, cx - 440, cy, 440, 150, 26); x.fill();
@@ -673,7 +704,7 @@ $("#btnShare").onclick = shareCard;
 const SLIDES = [
   { art: "🌊", t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لكل سواحل عُمان والخليج، في شاشة وحدة وبلهجتنا.", after: `<p style="margin-top:16px;font-size:15px">من <b style="color:#f4d58d">إسماعيل الصبحي</b> <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#19d3c5;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` },
   { art: "📍", t: "اختر موقعك", p: "اضغط على اسم الموقع فوق، واختر:", steps: "• <b>📍 موقعي</b> — موقعك الحالي بالـ GPS<br>• <b>🗺️ الخريطة</b> — اضغط على أي نقطة في البحر<br>• أو اختر الدولة ثم المنطقة<br>• اضغط <b>☆</b> بجانب الاسم عشان تحفظ الموقع في <b>المفضلة ⭐</b> وتلقاه بسرعة كل مرة" },
-  { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
+  { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الطقس والحرارة، الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
   { art: "📅", t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:", steps: "• <b style='color:#2ecc71'>توقعات قريبة</b> — أول 3 أيام<br>• <b style='color:#f5c542'>متوسطة المدى</b> — اليوم 4 و5<br>• <b style='color:#ff8c42'>بعيدة المدى</b> — 6 إلى 10<br>• <b style='color:#8a9bb0'>مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ" },
   { art: "🎣", t: "كم جرام الجيج؟", p: "من تبويب <b>الجيج</b>: اكتب العمق، والتطبيق يقرأ التيار والريح ويقترح لك الوزن وطريقة الجيج. ومن <b>المواسم 🐟</b> تعرف الحظر والمواسم في كل دولة." },
   { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true, after: `<p style="margin-top:14px;font-size:14px">🎣 تعلّم الصيد من الصفر للاحتراف مع إسماعيل الصبحي <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#f4d58d;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` }
