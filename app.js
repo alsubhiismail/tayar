@@ -395,9 +395,9 @@ function renderDay() {
     }).join("")}</div></div>`;
   }
   html += astroCard(A);
-  html += `<a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;background:linear-gradient(135deg,#3b1f5c,#7a1f4f 55%,#b8571f)"><span style="font-size:34px">🎣</span><span style="flex:1"><b style="font-size:16px">تعلّم الصيد من الصفر للاحتراف</b><br><span style="font-size:13px;opacity:.9">سلسلة كاملة على إنستقرام <bdi dir="ltr">@alsubhi_ismail</bdi></span></span><span style="font-size:20px">‹</span></a>
+  html += `<a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;background:linear-gradient(135deg,#3b1f5c,#7a1f4f 55%,#b8571f)"><span style="font-size:34px">🎣</span><span style="flex:1"><b style="font-size:17px">إسماعيل الصبحي</b> <span style="font-size:13px;opacity:.9"><bdi dir="ltr">@alsubhi_ismail</bdi></span><br><span style="font-size:13px;opacity:.95">تعلّم الصيد من الصفر للاحتراف — تابعني على إنستقرام</span></span><span style="font-size:20px">‹</span></a>
     <a href="https://alsubhiismail.github.io/samak/" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span style="font-size:30px">📸</span><span style="flex:1"><b>تطبيق «صيدتي»</b><br><span class="note">صوّر صيدتك ويعطيك اسمها ومعلوماتها</span></span><span style="font-size:20px">‹</span></a>`;
-  html += `<p class="note" style="text-align:center">آخر تحديث: ${fmtDate(S.data.ts)} ${fmtT(S.data.ts)}${S.offline ? " • 📴 بدون إنترنت — آخر بيانات محفوظة" : ""}<br>المصدر: Open-Meteo / Copernicus • القراءات للاسترشاد وما تغني عن النشرات الرسمية</p>`;
+  html += `<p class="note" style="text-align:center">آخر تحديث: ${fmtDate(S.data.ts)} ${fmtT(S.data.ts)}${S.offline ? " • 📴 بدون إنترنت — آخر بيانات محفوظة" : ""}<br>تطبيق تيار — من إسماعيل الصبحي<br>المصدر: Open-Meteo / Copernicus • القراءات للاسترشاد وما تغني عن النشرات الرسمية</p>`;
   view.innerHTML = html;
   const hx = $("#iosHint button"); if (hx) hx.onclick = () => { store.set("hintOff", true); $("#iosHint").remove(); };
   const bt = $("#backToday"); if (bt) bt.onclick = () => { S.dayIdx = 0; render(); };
@@ -540,7 +540,14 @@ function useGPS() {
   }, () => toast("ما قدرنا نحدد موقعك — اسمح للتطبيق بالموقع من الإعدادات"), { enableHighAccuracy: true, timeout: 12000 });
 }
 let sheetCountry = null;
-function openSheet(html) { $("#sheetBody").innerHTML = html; $("#sheet").classList.remove("hidden"); }
+function openSheet(html, back) {
+  $("#sheetBody").innerHTML = `<div style="position:sticky;top:-18px;z-index:5;display:flex;justify-content:space-between;align-items:center;background:var(--bg2);margin:-18px -16px 10px;padding:12px 16px;border-bottom:1px solid var(--line)">
+    ${back ? `<button id="sheetBack" style="font-size:16px;color:var(--teal);font-weight:700">→ رجوع</button>` : `<span></span>`}
+    <button id="sheetClose" class="iconbtn" style="width:auto;padding:0 14px;font-size:15px;font-weight:700">✕ إغلاق</button></div>` + html;
+  $("#sheet").classList.remove("hidden");
+  $("#sheetClose").onclick = closeSheet;
+  if (back) $("#sheetBack").onclick = back;
+}
 function closeSheet() { $("#sheet").classList.add("hidden"); }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 function openLocSheet() {
@@ -567,7 +574,7 @@ function openLocSheet() {
 function openMap() {
   if (!window.L) return toast("الخريطة تحتاج إنترنت");
   const c = window.TAYAR_COUNTRIES.find(x => x.code === sheetCountry) || window.TAYAR_COUNTRIES[0];
-  openSheet(`<h2>اضغط على البحر</h2><div id="map"></div><p class="note" id="mapInfo">اضغط على أي نقطة في البحر لاختيارها.</p><button class="btn hidden" id="mapOk">اعتمد هذي النقطة</button>`);
+  openSheet(`<h2>اضغط على البحر</h2><div id="map"></div><p class="note" id="mapInfo">اضغط على أي نقطة في البحر لاختيارها.</p><button class="btn hidden" id="mapOk">اعتمد هذي النقطة</button>`, openLocSheet);
   const map = L.map("map", { zoomControl: true }).setView(S.loc ? [S.loc.lat, S.loc.lng] : c.center, S.loc ? 9 : c.zoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 14, attribution: "© OpenStreetMap" }).addTo(map);
   let mk = null, pick = null;
@@ -647,7 +654,7 @@ async function shareCard() {
   x.fillText(D.best.map(b => `${fmtT(b.from)}–${fmtT(b.to)}`).join("   •   "), 1000, 1115);
   const tt = D.tides.slice(0, 4).map(t => `${t.hi ? "مد" : "جزر"} ${fmtT(t.t)}`).join("  •  ");
   if (tt) { x.fillStyle = "#8fb0cf"; x.font = F(500, 30); x.fillText("🌊 " + tt, 1000, 1170); }
-  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.direction = "ltr"; x.fillText("@alsubhi_ismail 📸", 540, 1312); x.direction = "rtl";
+  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.fillText("إسماعيل الصبحي", 600, 1312); x.direction = "ltr"; x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.fillText("@alsubhi_ismail", 345, 1312); x.direction = "rtl";
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
   const file = new File([blob], "tayar.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -664,12 +671,12 @@ $("#btnShare").onclick = shareCard;
 
 // ---------- الشرح أول مرة ----------
 const SLIDES = [
-  { art: "🌊", t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لكل سواحل عُمان والخليج، في شاشة وحدة وبلهجتنا." },
+  { art: "🌊", t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لكل سواحل عُمان والخليج، في شاشة وحدة وبلهجتنا.", after: `<p style="margin-top:16px;font-size:15px">من <b style="color:#f4d58d">إسماعيل الصبحي</b> <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#19d3c5;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` },
   { art: "📍", t: "اختر موقعك", p: "اضغط على اسم الموقع فوق، واختر:", steps: "• <b>📍 موقعي</b> — موقعك الحالي بالـ GPS<br>• <b>🗺️ الخريطة</b> — اضغط على أي نقطة في البحر<br>• أو اختر الدولة ثم المنطقة<br>• اضغط <b>☆</b> بجانب الاسم عشان تحفظ الموقع في <b>المفضلة ⭐</b> وتلقاه بسرعة كل مرة" },
   { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
   { art: "📅", t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:", steps: "• <b style='color:#2ecc71'>توقعات قريبة</b> — أول 3 أيام<br>• <b style='color:#f5c542'>متوسطة المدى</b> — اليوم 4 و5<br>• <b style='color:#ff8c42'>بعيدة المدى</b> — 6 إلى 10<br>• <b style='color:#8a9bb0'>مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ" },
   { art: "🎣", t: "كم جرام الجيج؟", p: "من تبويب <b>الجيج</b>: اكتب العمق، والتطبيق يقرأ التيار والريح ويقترح لك الوزن وطريقة الجيج. ومن <b>المواسم 🐟</b> تعرف الحظر والمواسم في كل دولة." },
-  { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true, after: `<p style="margin-top:14px;font-size:14px">🎣 تعلّم الصيد من الصفر للاحتراف مع <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#f4d58d;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` }
+  { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true, after: `<p style="margin-top:14px;font-size:14px">🎣 تعلّم الصيد من الصفر للاحتراف مع إسماعيل الصبحي <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#f4d58d;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` }
 ];
 function showOnboarding() {
   const ob = $("#onboard"); let i = 0;
@@ -703,6 +710,7 @@ function showOnboarding() {
   go(0);
 }
 $("#btnHelp").onclick = showOnboarding;
+document.querySelector(".logo").onclick = () => { closeSheet(); S.dayIdx = 0; setTab("today"); };
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installEvt = e; });
 
 // ---------- تشغيل ----------
