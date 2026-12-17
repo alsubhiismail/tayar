@@ -332,6 +332,7 @@ function renderHeader() {
 function render() {
   renderHeader();
   if (S.tab === "seasons") return renderSeasons();
+  if (S.tab === "depth") return renderDepth();
   if (!S.loc) return renderEmpty();
   if (S.tab === "plan") return renderPlan();
   if (S.loading && !S.data) return view.innerHTML = `<div class="loading"><div class="spin"></div>نجيب حالة البحر…</div>`;
@@ -339,6 +340,7 @@ function render() {
   if (S.tab === "today") renderDay();
   else if (S.tab === "days") renderDays();
   else if (S.tab === "jig") renderJig();
+  else if (S.tab === "depth") renderDepth();
 }
 function renderEmpty() {
   view.innerHTML = `<div class="card fade" style="text-align:center;padding:28px 16px">
@@ -492,12 +494,12 @@ function renderJig() {
   const opts = S.data.hours.filter(h => h.t >= Date.now() - HOUR && h.t < Date.now() + 2 * DAY);
   const depth = store.get("depth", 80);
   view.innerHTML = `<div class="card fade"><h3>كم جرام الجيج؟</h3>
-    <label class="field"><span>العمق (متر)</span><input id="jd" type="number" inputmode="numeric" min="5" max="500" value="${depth}"></label>
+    <label class="field"><span>العمق (متر) ${store.get("depthFromMap", false) ? "• 🗺️ من خريطة الأعماق" : ""}</span><input id="jd" type="number" inputmode="numeric" min="5" max="500" value="${depth}"></label>
     <label class="field"><span>الوقت</span><select id="jt">${opts.map((h, i) => `<option value="${h.t}">${i === 0 ? "الحين" : fmtDay(h.t) + " " + fmtT(h.t)}</option>`).join("")}</select></label>
     <div id="jr"></div></div>
     <p class="note">الحساب يجمع العمق مع سرعة التيار وانجراف القارب من الريح. الأرقام تقريبية — جرّب وزن أخف أو أثقل بخطوة حسب ما تحس فيه بالقاع.</p>`;
   const calc = () => {
-    const d = +$("#jd").value || 0; store.set("depth", d);
+    const d = +$("#jd").value || 0; store.set("depth", d); store.set("depthFromMap", false);
     const h = S.data.hours.find(x => x.t === +$("#jt").value) || opts[0];
     if (!d) return $("#jr").innerHTML = "";
     const r = jigCalc(d, h.cur, h.wind);
@@ -550,6 +552,296 @@ function renderPlan() {
     const g = $("#gofc"); if (g) g.onclick = () => { S.dayIdx = idx; setTab("today"); };
   };
   $("#pd").onchange = go; go();
+}
+
+
+// ---------- خريطة الأعماق ----------
+const NOAA = "https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer";
+const GEBCO = "https://wms.gebco.net/2026/mapserv";
+const CONTOURS = [10, 20, 50, 100, 200, 500, 1000];
+let DM = null, DG = null, dTimer = null, dReq = 0, dMarker = null;
+function depthClass(d) {
+  if (d == null) return "";
+  if (d < 0) return "يابسة";
+  if (d < 15) return "ضحل — مناسب للكاستنج من الشاطئ أو القارب";
+  if (d < 40) return "متوسط — مناسب للكاستنج والجيج الخفيف";
+  if (d < 160) return "🎣 عمق الجيج — منطقة ممتازة للجيج";
+  if (d < 400) return "عميق — جيج ثقيل";
+  return "عميق جداً";
+}
+function renderDepth() {
+  const hdr = document.querySelector("header.top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--hdr", hdr + "px");
+  const rng = store.get("dRange", [60, 150]);
+  view.innerHTML = `<div id="dmap"></div>
+    <div class="dpanel dtop"><div class="drow"><b style="white-space:nowrap">🎣 عمق الصيد</b><span id="dlab" style="color:var(--sand);font-weight:800;white-space:nowrap">${rng[0]}–${rng[1]} م</span></div>
+      <div class="drow"><span class="note">من</span><input type="range" id="dmin" min="5" max="400" step="5" value="${rng[0]}"><span class="note">إلى</span><input type="range" id="dmax" min="10" max="600" step="5" value="${rng[1]}"></div>
+      <div class="dlegend"><span><i style="background:#2fc4a3"></i>عمق صيدك</span><span><i style="background:#ff7a00"></i>حدوده</span><span><i style="background:linear-gradient(90deg,#cdeeff,#55a4e4,#183f74)"></i>ضحل ← عميق</span><span id="dstat"></span></div></div>
+    <button class="dfab" id="dwp" style="bottom:calc(146px + var(--safe-b));background:#f4d58d">⭐</button>
+    <button class="dfab" id="dme" style="bottom:calc(86px + var(--safe-b))">📍</button>
+    <div class="dpanel dbot hidden" id="dinfo"></div>`;
+  $("#dmin").oninput = $("#dmax").oninput = e => {
+    let a = +$("#dmin").value, b = +$("#dmax").value; if (a >= b) { if (e.target.id === "dmin") { a = b - 5; $("#dmin").value = a; } else { b = a + 5; $("#dmax").value = b; } }
+    store.set("dRange", [a, b]); $("#dlab").textContent = `${a}–${b} م`; paintDepth();
+  };
+  $("#dme").onclick = () => {
+    if (!navigator.geolocation) return toast("الجهاز ما يدعم تحديد الموقع");
+    navigator.geolocation.getCurrentPosition(p => { DM.setView([p.coords.latitude, p.coords.longitude], 11); depthAt(p.coords.latitude, p.coords.longitude); },
+      () => toast("اسمح للتطبيق بالموقع"), { enableHighAccuracy: true, timeout: 12000 });
+  };
+  const go = () => {
+    if (!window.L) return setTimeout(go, 300);
+    if (DM) { DM.remove(); DM = null; }
+    const c = S.loc ? [S.loc.lat, S.loc.lng] : [23.6, 58.6];
+    DM = L.map("dmap", { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 14 }).setView(c, 9);
+    DM.attributionControl.setPrefix(false); DM.attributionControl.addAttribution("بيانات الأعماق: GEBCO / NOAA");
+    // أسماء الأماكن بالعربي من قائمة المواقع
+    window.TAYAR_COUNTRIES.forEach(cn => cn.regions.forEach(r => r.spots.forEach(sp => {
+      L.marker([sp[1], sp[2]], { interactive: false, keyboard: false, icon: L.divIcon({ className: "dplace", html: `<span>${sp[0]}</span>`, iconSize: null }) }).addTo(DM);
+    })));
+    DM.on("moveend", () => { clearTimeout(dTimer); dTimer = setTimeout(loadDepthGrid, 350); });
+    DM.on("click", e => depthAt(e.latlng.lat, e.latlng.lng));
+    drawWpts(); $("#dwp").onclick = openWpts;
+    loadDepthGrid();
+  };
+  go();
+}
+function dLoader(msg, retry) {
+  let el = document.getElementById("dload");
+  if (!msg) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "dload"; document.getElementById("view").appendChild(el); }
+  el.innerHTML = `<div class="spin" style="${retry ? "display:none" : ""}"></div><div>${msg}</div>${retry ? `<button class="btn" id="dretry" style="margin-top:10px;width:auto;padding:10px 18px">حاول مرة ثانية</button>` : ""}`;
+  if (retry) $("#dretry").onclick = () => { dLoader(null); loadDepthGrid(); };
+}
+async function fetchGrid(p1, p2, W, H, id) {
+  const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
+  for (let k = 0; k < 2; k++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
+    try {
+      const r = await fetch(u, { signal: ac.signal }); clearTimeout(to); if (!r.ok) throw new Error(r.status);
+      const tiff = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer());
+      const img = await tiff.getImage(), ras = await img.readRasters({ interleave: true });
+      return { v: ras, W: img.getWidth(), H: img.getHeight() };
+    } catch (e) { clearTimeout(to); if (id !== dReq) return null; if (k === 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
+  }
+}
+async function loadDepthGrid() {
+  if (!DM || !document.getElementById("dmap")) return;
+  if (!window.GeoTIFF) { dLoader("نجهز الخريطة…"); return setTimeout(loadDepthGrid, 500); }
+  const z = DM.getZoom(), st = $("#dstat");
+  if (z < 6) { if (st) st.textContent = "• قرّب الخريطة"; return; }
+  const b = DM.getBounds().pad(0.3), sz = DM.getSize().multiplyBy(1.6), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
+  const id = ++dReq, first = !DG;
+  if (first) dLoader("نحمّل خريطة الأعماق…");
+  try {
+    // مرحلة 1: سريعة وخفيفة
+    const s1 = Math.min(1, 260 / Math.max(sz.x, sz.y));
+    const g1 = await fetchGrid(p1, p2, Math.round(sz.x * s1), Math.round(sz.y * s1), id);
+    if (!g1 || id !== dReq) return;
+    if (DG && DG.ov) DM.removeLayer(DG.ov);
+    DG = Object.assign(g1, { p1, p2, bounds: b, ov: null }); paintDepth(); dLoader(null);
+    if (st) st.textContent = "• نضبط التفاصيل…";
+    // مرحلة 2: تفاصيل أدق
+    const s2 = Math.min(1, 480 / Math.max(sz.x, sz.y));
+    const g2 = await fetchGrid(p1, p2, Math.round(sz.x * s2), Math.round(sz.y * s2), id);
+    if (!g2 || id !== dReq) return;
+    const old = DG.ov; DG = Object.assign(g2, { p1, p2, bounds: b, ov: old }); paintDepth();
+    if (st) st.textContent = "";
+  } catch (e) {
+    console.error(e); if (id !== dReq) return;
+    if (st) st.textContent = "";
+    if (!DG) dLoader("ما قدرنا نحمّل الأعماق — تأكد من الإنترنت", true); else toast("ما قدرنا نحدّث الأعماق لهالمنطقة");
+  }
+}
+const BANDS = [[0, "#cdeeff"], [10, "#b3e3ff"], [20, "#97d4fb"], [50, "#76bff2"], [100, "#55a4e4"], [200, "#3b88d0"], [500, "#2a6cb5"], [1000, "#1f5596"], [2000, "#183f74"]];
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const BANDRGB = BANDS.map(b => [b[0], hex(b[1])]);
+const LAND = hex("#efe4cc");
+function paintDepth() {
+  if (!DG || !DM || !document.getElementById("dmap")) return;
+  const [lo, hi] = store.get("dRange", [60, 150]), { v, W, H } = DG, K = W < 400 ? 3 : 2;
+  const PX = (W * K) / (DM.getSize().x * 1.6 * 1.0);  // بكسل الرسم لكل بكسل شاشة
+  const cv = document.createElement("canvas"); cv.width = W * K; cv.height = H * K;
+  const x = cv.getContext("2d");
+  const Z = new Float32Array(W * H); for (let i = 0; i < W * H; i++) Z[i] = -v[i];
+  // ألوان الأعماق (خريطة رسومية)
+  const sm = document.createElement("canvas"); sm.width = W; sm.height = H;
+  const sx = sm.getContext("2d"), im = sx.createImageData(W, H), d = im.data;
+  for (let i = 0; i < W * H; i++) {
+    const z = Z[i], o = i * 4; let c = LAND;
+    if (z > 0) { c = BANDRGB[0][1]; for (const [lv, col] of BANDRGB) if (z >= lv) c = col; }
+    let r = c[0], g = c[1], bb = c[2];
+    if (z > 0 && z >= lo && z <= hi) { r = r * .45 + 0 * .55; g = g * .45 + 210 * .55; bb = bb * .45 + 165 * .55; }
+    d[o] = r; d[o + 1] = g; d[o + 2] = bb; d[o + 3] = 255;
+  }
+  sx.putImageData(im, 0, 0); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sm, 0, 0, W * K, H * K);
+  const iso = (lv) => {
+    const pts = []; x.beginPath();
+    for (let yy = 0; yy < H - 1; yy++) for (let xx = 0; xx < W - 1; xx++) {
+      const a = Z[yy * W + xx], b = Z[yy * W + xx + 1], c = Z[(yy + 1) * W + xx + 1], e = Z[(yy + 1) * W + xx];
+      const idx = (a > lv ? 8 : 0) | (b > lv ? 4 : 0) | (c > lv ? 2 : 0) | (e > lv ? 1 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const t = (p, q) => (lv - p) / ((q - p) || 1e-6);
+      const T = [(xx + t(a, b)) * K, yy * K], R = [(xx + 1) * K, (yy + t(b, c)) * K], B = [(xx + t(e, c)) * K, (yy + 1) * K], Lf = [xx * K, (yy + t(a, e)) * K];
+      const seg = (P, Q) => { x.moveTo(P[0], P[1]); x.lineTo(Q[0], Q[1]); pts.push(P); };
+      switch (idx) {
+        case 1: case 14: seg(Lf, B); break; case 2: case 13: seg(B, R); break; case 3: case 12: seg(Lf, R); break;
+        case 4: case 11: seg(T, R); break; case 6: case 9: seg(T, B); break; case 7: case 8: seg(Lf, T); break;
+        case 5: seg(Lf, T); seg(B, R); break; case 10: seg(T, R); seg(Lf, B); break;
+      }
+    }
+    return pts;
+  };
+  x.lineCap = "round"; x.lineJoin = "round";
+  const LBL = [];
+  for (const lv of CONTOURS) {
+    const major = lv === 100 || lv === 500 || lv === 1000;
+    const pts = iso(lv);
+    x.strokeStyle = lv >= 200 ? "rgba(255,255,255,.85)" : "rgba(10,60,110,.75)"; x.lineWidth = (major ? 1.4 : 0.8) * PX; x.stroke();
+    for (let k = 0; k < pts.length; k += 7) { const p = pts[k]; if (p[0] < 20 * PX || p[1] < 20 * PX || p[0] > W * K - 20 * PX || p[1] > H * K - 20 * PX) continue; if (LBL.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > (q[2] === lv ? 150 * PX : 45 * PX))) LBL.push([p[0], p[1], lv]); }
+  }
+  // خط الساحل
+  iso(0.5); x.strokeStyle = "#5b4a2e"; x.lineWidth = 1.3 * PX; x.stroke();
+  // حدود عمق الصيد
+  x.setLineDash([5 * PX, 3.5 * PX]); iso(lo); iso(hi); x.strokeStyle = "#ff7a00"; x.lineWidth = 1.6 * PX; x.stroke(); x.setLineDash([]);
+  x.font = `800 ${Math.round(12 * PX)}px Tajawal, sans-serif`; x.direction = "rtl"; x.textAlign = "center"; x.textBaseline = "middle";
+  LBL.forEach(([px, py, lv]) => {
+    const t = lv + " م", w = x.measureText(t).width + 8 * PX, h = 17 * PX;
+    x.fillStyle = lv >= 200 ? "#163f6e" : "#ffffff"; x.beginPath(); if (x.roundRect) x.roundRect(px - w / 2, py - h / 2, w, h, h / 2); else x.rect(px - w / 2, py - h / 2, w, h); x.fill();
+    x.fillStyle = lv >= 200 ? "#ffffff" : "#0b3d66"; x.fillText(t, px, py + 1);
+  });
+  if (DG.ov) DM.removeLayer(DG.ov);
+  DG.ov = L.imageOverlay(cv.toDataURL("image/png"), DG.bounds, { opacity: 1, interactive: false }).addTo(DM);
+}
+async function depthAt(lat, lng) {
+  if (dMarker) DM.removeLayer(dMarker);
+  dMarker = L.circleMarker([lat, lng], { radius: 9, color: "#f4d58d", weight: 3, fillColor: "#05182b", fillOpacity: .9 }).addTo(DM);
+  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); $("#dwp").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
+  let z = null;
+  try {
+    const g = encodeURIComponent(JSON.stringify({ x: lng, y: lat, spatialReference: { wkid: 4326 } }));
+    const r = await fetch(`${NOAA}/identify?geometry=${g}&geometryType=esriGeometryPoint&returnGeometry=false&returnCatalogItems=false&f=json`);
+    const j = await r.json(); z = -parseFloat(j.value);
+  } catch (e) {}
+  if (z == null || isNaN(z)) { box.innerHTML = `<div class="note">ما قدرنا نجيب العمق — حاول مرة ثانية</div>`; return; }
+  const land = z <= 0, dd = Math.round(z);
+  const jig = !land ? jigCalc(dd, null, null) : null;
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+      <div><div class="note">العمق التقريبي هنا</div><div class="dbig">${land ? "يابسة" : "≈ " + dd + " م"}</div></div>
+      <button id="dx" style="font-size:20px;color:var(--mute)">✕</button></div>
+    ${land ? "" : `<div style="font-size:14px;margin-top:2px">${depthClass(dd)}</div>`}
+    ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
+      <div class="dbtns"><button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button><button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
+    <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO/NOAA — للصيد وما يصلح للملاحة</div>`;
+  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
+  if (!land) {
+    $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
+    $("#df").onclick = () => setLocFromPoint(lat, lng, "today");
+    $("#dnav").onclick = () => startNav({ lat, lng, depth: dd, name: "النقطة المختارة" });
+    $("#dsave").onclick = () => { const nm = prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)); if (!nm) return; const w = wpts(); w.push({ lat, lng, depth: dd, name: nm }); store.set("wpts", w); track("save-point"); toast("⭐ انحفظت النقطة — تلقاها في «نقاطي»"); drawWpts(); };
+  }
+}
+function setLocFromPoint(lat, lng, tab) {
+  const n = nearestCountry(lat, lng);
+  S.tab = tab; document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  setLoc({ name: n ? "قرب " + n.near : "نقطة من الخريطة", sub: `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat: +lat.toFixed(3), lng: +lng.toFixed(3), country: n ? n.country : "OM", region: n ? n.region : "" });
+}
+
+
+// ---------- الملاحة (GPS بدون إنترنت) ----------
+const wpts = () => store.get("wpts", []);
+let wLayer = null;
+function drawWpts() {
+  if (!DM) return; if (wLayer) DM.removeLayer(wLayer); wLayer = L.layerGroup().addTo(DM);
+  wpts().forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ className: "dwpt", html: `<b>⭐</b><span>${esc(w.name)}</span>`, iconSize: null }) })
+    .on("click", ev => { L.DomEvent.stopPropagation(ev); depthAt(w.lat, w.lng); }).addTo(wLayer));
+}
+function openWpts() {
+  const w = wpts();
+  openSheet(`<h2>⭐ نقاطي</h2>${w.length ? `<div class="list">${w.map((p, i) => `<button data-n="${i}"><span>${esc(p.name)} <span class="note">${p.depth ? "≈ " + p.depth + " م" : ""}</span></span><span><span data-go="${i}" style="color:var(--sand);font-weight:800">🧭 روح</span> &nbsp; <span class="note" data-rm="${i}">✕</span></span></button>`).join("")}</div>` : `<p class="note">ما عندك نقاط محفوظة. اضغط على أي مكان في البحر ثم «⭐ احفظ».</p>`}
+    <p class="note">النقاط محفوظة في جوالك، وتشتغل الملاحة لها بدون إنترنت.</p>`);
+  $("#sheetBody").querySelectorAll("[data-n]").forEach(b => b.onclick = e => {
+    const i = +b.dataset.n, p = wpts()[i];
+    if (e.target.dataset.rm != null) { const a = wpts(); a.splice(i, 1); store.set("wpts", a); drawWpts(); return openWpts(); }
+    closeSheet();
+    if (e.target.dataset.go != null) return startNav(p);
+    DM.setView([p.lat, p.lng], Math.max(DM.getZoom(), 11)); depthAt(p.lat, p.lng);
+  });
+}
+const R_E = 6371000;
+function distM(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dp = (c - a) * rad, dl = (d - b) * rad; const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * R_E * Math.asin(Math.sqrt(h)); }
+function brg(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dl = (d - b) * rad; const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl); return (Math.atan2(y, x) / rad + 360) % 360; }
+const NAV = { tgt: null, watch: null, heading: null, pos: null, track: [], wake: null, arrived: false, line: null, me: null };
+async function startNav(t) {
+  track("nav-start");
+  if (!navigator.geolocation) return toast("الجهاز ما يدعم GPS");
+  NAV.tgt = t; NAV.arrived = false; NAV.track = [];
+  const ov = document.createElement("div"); ov.id = "navov"; ov.innerHTML = `
+    <div class="navtop"><button id="navx">✕ إنهاء</button><div><div class="note">متجه إلى</div><b>${esc(t.name)}${t.depth ? " • ≈ " + t.depth + " م" : ""}</b></div></div>
+    <div class="navarrow"><div id="narr">➤</div></div>
+    <div class="navdist"><span id="ndist">—</span><small id="nunit"></small></div>
+    <div class="navgrid">
+      <div><span class="note">الاتجاه</span><b id="nbrg">—</b></div>
+      <div><span class="note">السرعة</span><b id="nspd">—</b></div>
+      <div><span class="note">توصل بعد</span><b id="neta">—</b></div>
+      <div><span class="note">دقة GPS</span><b id="nacc">—</b></div>
+    </div>
+    <div id="nhint" class="note" style="text-align:center;margin-top:10px">ننتظر إشارة GPS…</div>
+    <button class="btn ghost" id="ncomp" style="margin-top:10px">🧭 فعّل البوصلة</button>
+    <div class="note" style="text-align:center;margin-top:10px;font-size:11px">الملاحة تشتغل بالـGPS بدون إنترنت • خل الشاشة مفتوحة • للمساعدة وما تغني عن أجهزة الملاحة</div>`;
+  document.body.appendChild(ov);
+  $("#navx").onclick = stopNav;
+  const enableCompass = async () => {
+    try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return toast("ما انسمح للبوصلة"); } } catch (e) {}
+    window.addEventListener("deviceorientation", onOri, true); $("#ncomp").classList.add("hidden");
+  };
+  $("#ncomp").onclick = enableCompass;
+  if (!(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)) enableCompass();
+  try { if (navigator.wakeLock) NAV.wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+  NAV.watch = navigator.geolocation.watchPosition(onPos, e => { $("#nhint").textContent = "ما فيه إشارة GPS — اسمح بالموقع وتأكد إنك في مكان مفتوح"; }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+  if (DM) { NAV.line = L.polyline([], { color: "#ff7a00", weight: 4, dashArray: "8 8" }).addTo(DM); }
+}
+function onOri(e) {
+  let h = null;
+  if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = (360 - e.alpha) % 360;
+  if (h != null) { NAV.heading = h; updArrow(); }
+}
+function onPos(p) {
+  const c = p.coords, t = NAV.tgt; NAV.pos = c;
+  const d = distM(c.latitude, c.longitude, t.lat, t.lng), b = brg(c.latitude, c.longitude, t.lat, t.lng);
+  NAV.brg = b;
+  const nm = d / 1852;
+  if (d < 1000) { $("#ndist").textContent = Math.round(d); $("#nunit").textContent = " متر"; }
+  else { $("#ndist").textContent = (d / 1000).toFixed(d < 10000 ? 2 : 1); $("#nunit").textContent = ` كم • ${nm.toFixed(1)} ميل بحري`; }
+  $("#nbrg").textContent = Math.round(b) + "° " + ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"][Math.round(b / 45) % 8];
+  const kn = c.speed != null && c.speed >= 0 ? c.speed * 1.94384 : null;
+  $("#nspd").textContent = kn != null ? kn.toFixed(1) + " عقدة" : "—";
+  $("#neta").textContent = kn && kn > 0.8 ? (() => { const m = Math.round(d / (c.speed * 60)); return m < 60 ? m + " د" : Math.floor(m / 60) + " س " + (m % 60) + " د"; })() : "—";
+  $("#nacc").textContent = "±" + Math.round(c.accuracy) + " م";
+  if (c.heading != null && !isNaN(c.heading) && kn > 1.5 && NAV.heading == null) NAV.cog = c.heading;
+  $("#nhint").textContent = NAV.heading != null ? "السهم يأشر للنقطة — لف لين يصير السهم لفوق" : (NAV.cog != null ? "السهم حسب اتجاه حركة القارب" : "فعّل البوصلة، أو تحرك شوي عشان نعرف اتجاهك");
+  updArrow();
+  if (d < Math.max(30, c.accuracy) && !NAV.arrived) { NAV.arrived = true; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); toast("🎯 وصلت النقطة!", 4000); $("#nhint").textContent = "🎯 وصلت النقطة"; }
+  if (DM && NAV.line) {
+    NAV.line.setLatLngs([[c.latitude, c.longitude], [t.lat, t.lng]]);
+    if (!NAV.me) NAV.me = L.circleMarker([c.latitude, c.longitude], { radius: 8, color: "#fff", weight: 3, fillColor: "#19d3c5", fillOpacity: 1 }).addTo(DM);
+    else NAV.me.setLatLng([c.latitude, c.longitude]);
+  }
+}
+function updArrow() {
+  const el = $("#narr"); if (!el || NAV.brg == null) return;
+  const ref = NAV.heading != null ? NAV.heading : (NAV.cog != null ? NAV.cog : 0);
+  const a = (NAV.brg - ref + 360) % 360;
+  el.style.transform = `rotate(${a - 90}deg)`;
+  el.style.color = (a < 12 || a > 348) ? "#2ecc71" : "#ff9a3c";
+}
+function stopNav() {
+  if (NAV.watch != null) navigator.geolocation.clearWatch(NAV.watch); NAV.watch = null;
+  window.removeEventListener("deviceorientation", onOri, true);
+  try { NAV.wake && NAV.wake.release(); } catch (e) {} NAV.wake = null;
+  if (DM && NAV.line) DM.removeLayer(NAV.line); if (DM && NAV.me) DM.removeLayer(NAV.me); NAV.line = NAV.me = null; NAV.heading = NAV.cog = NAV.brg = null;
+  const ov = $("#navov"); if (ov) ov.remove();
 }
 
 // ---------- اختيار الموقع ----------
@@ -710,6 +1002,7 @@ const SLIDES = [
   { art: "📍", t: "اختر موقعك", p: "اضغط على اسم الموقع فوق، واختر:", steps: "• <b>📍 موقعي</b> — موقعك الحالي بالـ GPS<br>• <b>🗺️ الخريطة</b> — اضغط على أي نقطة في البحر<br>• أو اختر الدولة ثم المنطقة<br>• اضغط <b>☆</b> بجانب الاسم عشان تحفظ الموقع في <b>المفضلة ⭐</b> وتلقاه بسرعة كل مرة" },
   { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الطقس والحرارة، الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
   { art: "📅", t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:", steps: "• <b style='color:#2ecc71'>توقعات قريبة</b> — أول 3 أيام<br>• <b style='color:#f5c542'>متوسطة المدى</b> — اليوم 4 و5<br>• <b style='color:#ff8c42'>بعيدة المدى</b> — 6 إلى 10<br>• <b style='color:#8a9bb0'>مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ" },
+  { art: "🗺️", t: "خريطة الأعماق والملاحة", p: "من تبويب <b>الأعماق</b>:", steps: "• خطوط الأعماق بالأرقام، وتلوين العمق اللي <b>تبي تصيد فيه</b><br>• اضغط على أي نقطة في البحر ← <b>عمقها</b> وحساب الجيج<br>• <b>🧭 خذني لهالنقطة</b> ← ملاحة بالـGPS حتى بدون إنترنت<br>• <b>⭐ احفظ</b> أماكن صيدك وارجع لها متى ما تبي" },
   { art: "🎣", t: "كم جرام الجيج؟", p: "من تبويب <b>الجيج</b>: اكتب العمق، والتطبيق يقرأ التيار والريح ويقترح لك الوزن وطريقة الجيج. ومن <b>المواسم 🐟</b> تعرف الحظر والمواسم في كل دولة." },
   { art: "📲", t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:", install: true, after: `<p style="margin-top:14px;font-size:14px">🎣 تعلّم الصيد من الصفر للاحتراف مع إسماعيل الصبحي <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#f4d58d;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` }
 ];
@@ -750,12 +1043,13 @@ window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst
 
 // ---------- تشغيل ----------
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.tab !== "today") S.dayIdx = S.dayIdx; setTab(b.dataset.tab); });
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
 render();
 if (!store.get("onboarded", false)) showOnboarding();
 load();
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}

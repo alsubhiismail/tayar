@@ -44,7 +44,7 @@ header.top{position:sticky;top:0;z-index:50;padding:calc(10px + var(--safe-t)) 1
 .star.on{color:var(--sand);border-color:var(--sand)}
 main{padding:14px 14px calc(90px + var(--safe-b));max-width:640px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:60;display:flex;justify-content:space-around;padding:8px 6px calc(8px + var(--safe-b));background:rgba(8,30,52,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
-nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute);padding:4px 0}
+nav.tabs button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mute);padding:4px 0}
 nav.tabs button .i{font-size:21px;line-height:1}
 nav.tabs button.on{color:var(--teal)}
 .card{background:linear-gradient(180deg,var(--card) 0%,#0c2846 100%);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
@@ -139,6 +139,33 @@ nav.tabs button.on{color:var(--teal)}
 .ob .tabsw button.on{background:var(--teal);color:#032a28;font-weight:800}
 .fade{animation:fd .35s ease}
 @keyframes fd{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#dmap{position:fixed;left:0;right:0;top:var(--hdr,132px);bottom:calc(66px + var(--safe-b));z-index:1;background:#efe4cc}
+.dpanel{position:fixed;left:10px;right:10px;z-index:30;background:rgba(8,30,52,.94);border:1px solid var(--line);border-radius:16px;padding:10px 12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.dtop{top:calc(var(--hdr,132px) + 8px)}
+.dbot{bottom:calc(76px + var(--safe-b))}
+.drow{display:flex;align-items:center;gap:8px;font-size:13px}
+.drow input[type=range]{flex:1;accent-color:var(--teal)}
+.dlegend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:6px}
+.dlegend i{display:inline-block;width:16px;height:4px;border-radius:2px;vertical-align:middle;margin-left:4px}
+.dbig{font-size:34px;font-weight:800;color:var(--sand)}
+.dbtns{display:flex;gap:8px;margin-top:8px}.dbtns .btn{padding:10px;font-size:14px}
+.dfab{position:fixed;left:14px;z-index:31;width:48px;height:48px;border-radius:14px;background:var(--teal);color:#032a28;font-size:22px;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.leaflet-container{font-family:inherit;background:#efe4cc}
+.dwpt{white-space:nowrap}.dwpt b{font-size:20px}.dwpt span{font-size:12px;font-weight:800;color:#3d2f17;text-shadow:0 0 3px #fff,0 0 3px #fff;margin-right:2px}
+#navov{position:fixed;inset:0;z-index:400;background:radial-gradient(120% 80% at 50% 20%,#0f3d66,#04121f 75%);padding:calc(14px + var(--safe-t)) 18px calc(18px + var(--safe-b));display:flex;flex-direction:column;overflow:auto}
+.navtop{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.navtop button{padding:10px 14px;border-radius:12px;background:rgba(255,77,94,.2);color:#ff8a95;font-weight:800;border:1px solid rgba(255,77,94,.5)}
+.navtop b{font-size:18px}
+.navarrow{display:grid;place-items:center;margin:18px auto 6px;width:230px;height:230px;border-radius:50%;border:3px solid rgba(25,211,197,.35);box-shadow:inset 0 0 40px rgba(25,211,197,.15)}
+#narr{font-size:150px;line-height:1;color:#ff9a3c;transition:transform .35s ease,color .3s;transform:rotate(-90deg)}
+.navdist{text-align:center;font-size:64px;font-weight:800;color:var(--sand)}.navdist small{font-size:16px;color:var(--mute)}
+.navgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.navgrid div{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.navgrid b{display:block;font-size:20px;margin-top:2px}
+#dload{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;background:rgba(8,30,52,.95);border:1px solid var(--teal);border-radius:18px;padding:20px 24px;text-align:center;font-size:15px;font-weight:700;min-width:230px}
+#dload .spin{margin-bottom:10px}
+.dplace span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font-weight:800;font-size:13px;color:#3d2f17;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}
+.dbase{position:fixed;right:10px;bottom:calc(86px + var(--safe-b));z-index:31;display:flex;gap:6px}
+.dbase button{padding:8px 10px;border-radius:12px;background:rgba(8,30,52,.92);border:1px solid var(--line);font-size:12px;font-weight:700}
+.dbase button.on{background:var(--teal);color:#032a28;border-color:var(--teal)}
 </style>
 <script data-goatcounter="https://sayditi.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -163,6 +190,7 @@ nav.tabs button.on{color:var(--teal)}
   <button data-tab="today" class="on"><span class="i">🌊</span>اليوم</button>
   <button data-tab="days"><span class="i">📅</span>16 يوم</button>
   <button data-tab="jig"><span class="i">🎣</span>الجيج</button>
+  <button data-tab="depth"><span class="i">🗺️</span>الأعماق</button>
   <button data-tab="seasons"><span class="i">🐟</span>المواسم</button>
   <button data-tab="plan"><span class="i">🌙</span>التخطيط</button>
 </nav>
@@ -171,8 +199,9 @@ nav.tabs button.on{color:var(--teal)}
 <div id="onboard" class="ob hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script src="spots.js"></script>
+<script src="spots.js?v=9"></script>
 <script src="seasons.js"></script>
-<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
