@@ -1,3 +1,4 @@
+function track(ev){try{const p=location.pathname.includes("amaq-beta")?"tayar-beta-":"tayar-";const go=()=>window.goatcounter&&window.goatcounter.count&&window.goatcounter.count({path:p+ev,title:ev,event:true});window.goatcounter&&window.goatcounter.count?go():setTimeout(go,2500);}catch(e){}}
 /* تيار — حالة البحر للصياد
    البيانات: Open-Meteo (Marine + Forecast) — الحسابات الفلكية داخل التطبيق */
 (function () {
@@ -317,7 +318,7 @@ const seasonsFor = c => (window.TAYAR_SEASONS[c] || []);
 // ---------- الواجهة ----------
 const view = $("#view");
 function setTab(tab) {
-  S.tab = tab;
+  S.tab = tab; track("tab-"+tab);
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   render(); window.scrollTo({ top: 0 });
 }
@@ -560,6 +561,7 @@ function nearestCountry(lat, lng) {
   return best;
 }
 function setLoc(loc) {
+  track("loc-"+(loc&&loc.name||"custom"));
   S.loc = loc; store.set("loc", loc); S.data = null; S.dayIdx = 0; closeSheet(); load();
 }
 function useGPS() {
@@ -659,6 +661,7 @@ async function load() {
 
 // ---------- المشاركة (بطاقة واتساب) ----------
 async function shareCard() {
+  track("share");
   if (!S.data || !S.loc) return toast("اختر موقع أول");
   const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), V = D.verdict;
   const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
@@ -727,7 +730,7 @@ function showOnboarding() {
     ob.querySelectorAll(".dots i").forEach((d, k) => d.classList.toggle("on", k === i));
     $("#obNext").textContent = i === SLIDES.length - 1 ? "يلا نبدأ 🎣" : "التالي";
   };
-  const done = () => { store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) openLocSheet(); };
+  const done = () => { track("new-user"); store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) openLocSheet(); };
   const bindInst = () => { const b = $("#obInstall"); if (b) b.onclick = async () => { S.installEvt.prompt(); S.installEvt = null; }; };
   ob.querySelectorAll(".tabsw button").forEach(b => b.onclick = () => {
     ob.querySelectorAll(".tabsw button").forEach(x => x.classList.toggle("on", x === b));
@@ -754,3 +757,5 @@ load();
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
+
+try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}

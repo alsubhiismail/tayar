@@ -1,3 +1,4 @@
+function track(ev){try{const p=location.pathname.includes("amaq-beta")?"tayar-beta-":"tayar-";const go=()=>window.goatcounter&&window.goatcounter.count&&window.goatcounter.count({path:p+ev,title:ev,event:true});window.goatcounter&&window.goatcounter.count?go():setTimeout(go,2500);}catch(e){}}
 /* تيار — حالة البحر للصياد
    البيانات: Open-Meteo (Marine + Forecast) — الحسابات الفلكية داخل التطبيق */
 (function () {
@@ -317,7 +318,7 @@ const seasonsFor = c => (window.TAYAR_SEASONS[c] || []);
 // ---------- الواجهة ----------
 const view = $("#view");
 function setTab(tab) {
-  S.tab = tab;
+  S.tab = tab; track("tab-"+tab);
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   render(); window.scrollTo({ top: 0 });
 }
@@ -737,7 +738,7 @@ async function depthAt(lat, lng) {
     $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
     $("#df").onclick = () => setLocFromPoint(lat, lng, "today");
     $("#dnav").onclick = () => startNav({ lat, lng, depth: dd, name: "النقطة المختارة" });
-    $("#dsave").onclick = () => { const nm = prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)); if (!nm) return; const w = wpts(); w.push({ lat, lng, depth: dd, name: nm }); store.set("wpts", w); toast("⭐ انحفظت النقطة — تلقاها في «نقاطي»"); drawWpts(); };
+    $("#dsave").onclick = () => { const nm = prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)); if (!nm) return; const w = wpts(); w.push({ lat, lng, depth: dd, name: nm }); store.set("wpts", w); track("save-point"); toast("⭐ انحفظت النقطة — تلقاها في «نقاطي»"); drawWpts(); };
   }
 }
 function setLocFromPoint(lat, lng, tab) {
@@ -772,6 +773,7 @@ function distM(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dp = (c - a) * ra
 function brg(a, b, c, d) { const p1 = a * rad, p2 = c * rad, dl = (d - b) * rad; const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl); return (Math.atan2(y, x) / rad + 360) % 360; }
 const NAV = { tgt: null, watch: null, heading: null, pos: null, track: [], wake: null, arrived: false, line: null, me: null };
 async function startNav(t) {
+  track("nav-start");
   if (!navigator.geolocation) return toast("الجهاز ما يدعم GPS");
   NAV.tgt = t; NAV.arrived = false; NAV.track = [];
   const ov = document.createElement("div"); ov.id = "navov"; ov.innerHTML = `
@@ -851,6 +853,7 @@ function nearestCountry(lat, lng) {
   return best;
 }
 function setLoc(loc) {
+  track("loc-"+(loc&&loc.name||"custom"));
   S.loc = loc; store.set("loc", loc); S.data = null; S.dayIdx = 0; closeSheet(); load();
 }
 function useGPS() {
@@ -950,6 +953,7 @@ async function load() {
 
 // ---------- المشاركة (بطاقة واتساب) ----------
 async function shareCard() {
+  track("share");
   if (!S.data || !S.loc) return toast("اختر موقع أول");
   const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), V = D.verdict;
   const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
@@ -1019,7 +1023,7 @@ function showOnboarding() {
     ob.querySelectorAll(".dots i").forEach((d, k) => d.classList.toggle("on", k === i));
     $("#obNext").textContent = i === SLIDES.length - 1 ? "يلا نبدأ 🎣" : "التالي";
   };
-  const done = () => { store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) openLocSheet(); };
+  const done = () => { track("new-user"); store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) openLocSheet(); };
   const bindInst = () => { const b = $("#obInstall"); if (b) b.onclick = async () => { S.installEvt.prompt(); S.installEvt = null; }; };
   ob.querySelectorAll(".tabsw button").forEach(b => b.onclick = () => {
     ob.querySelectorAll(".tabsw button").forEach(x => x.classList.toggle("on", x === b));
@@ -1047,3 +1051,5 @@ setInterval(() => { if (S.loc && document.visibilityState === "visible") load();
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}
