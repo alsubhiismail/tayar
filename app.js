@@ -559,7 +559,12 @@ function renderPlan() {
 const NOAA = "https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer";
 const GEBCO = "https://wms.gebco.net/2026/mapserv";
 const CONTOURS = [10, 20, 50, 100, 200, 500, 1000];
-let DM = null, DG = null, dTimer = null, dReq = 0, dMarker = null;
+let DM = null, DG = null, dTimer = null, dReq = 0, dMarker = null, dFB = null;
+function depthFallback(on) {
+  if (!DM) return;
+  if (on && !dFB) { dFB = L.tileLayer.wms(GEBCO, { layers: "GEBCO_2026", format: "image/png", version: "1.3.0", transparent: false, maxZoom: 14 }).addTo(DM); dFB.bringToBack(); track("depth-fallback"); }
+  if (!on && dFB) { DM.removeLayer(dFB); dFB = null; }
+}
 function depthClass(d) {
   if (d == null) return "";
   if (d < 0) return "يابسة";
@@ -591,7 +596,7 @@ function renderDepth() {
   };
   const go = () => {
     if (!window.L) return setTimeout(go, 300);
-    if (DM) { DM.remove(); DM = null; }
+    if (DM) { DM.remove(); DM = null; } dFB = null; DG = null;
     const c = S.loc ? [S.loc.lat, S.loc.lng] : [23.6, 58.6];
     DM = L.map("dmap", { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 14 }).setView(c, 9);
     DM.attributionControl.setPrefix(false); DM.attributionControl.addAttribution("بيانات الأعماق: GEBCO / NOAA");
@@ -639,6 +644,7 @@ async function loadDepthGrid() {
     const g1 = await fetchGrid(p1, p2, Math.round(sz.x * s1), Math.round(sz.y * s1), id);
     if (!g1 || id !== dReq) return;
     if (DG && DG.ov) DM.removeLayer(DG.ov);
+    depthFallback(false);
     DG = Object.assign(g1, { p1, p2, bounds: b, ov: null }); paintDepth(); dLoader(null);
     if (st) st.textContent = "• نضبط التفاصيل…";
     // مرحلة 2: تفاصيل أدق
@@ -650,7 +656,8 @@ async function loadDepthGrid() {
   } catch (e) {
     console.error(e); if (id !== dReq) return;
     if (st) st.textContent = "";
-    if (!DG) dLoader("ما قدرنا نحمّل الأعماق — تأكد من الإنترنت", true); else toast("ما قدرنا نحدّث الأعماق لهالمنطقة");
+    dLoader(null); depthFallback(true);
+    if (st) st.textContent = "• خريطة احتياطية — خطوط الأعماق ترجع لما يرجع خادم البيانات";
   }
 }
 const BANDS = [[0, "#cdeeff"], [10, "#b3e3ff"], [20, "#97d4fb"], [50, "#76bff2"], [100, "#55a4e4"], [200, "#3b88d0"], [500, "#2a6cb5"], [1000, "#1f5596"], [2000, "#183f74"]];
@@ -720,24 +727,25 @@ async function depthAt(lat, lng) {
   let z = null;
   try {
     const g = encodeURIComponent(JSON.stringify({ x: lng, y: lat, spatialReference: { wkid: 4326 } }));
-    const r = await fetch(`${NOAA}/identify?geometry=${g}&geometryType=esriGeometryPoint&returnGeometry=false&returnCatalogItems=false&f=json`);
+    const ac = new AbortController(); setTimeout(() => ac.abort(), 8000);
+    const r = await fetch(`${NOAA}/identify?geometry=${g}&geometryType=esriGeometryPoint&returnGeometry=false&returnCatalogItems=false&f=json`, { signal: ac.signal });
     const j = await r.json(); z = -parseFloat(j.value);
   } catch (e) {}
-  if (z == null || isNaN(z)) { box.innerHTML = `<div class="note">ما قدرنا نجيب العمق — حاول مرة ثانية</div>`; return; }
-  const land = z <= 0, dd = Math.round(z);
+  const noZ = z == null || isNaN(z); if (noZ) z = 1;
+  const land = !noZ && z <= 0, dd = noZ ? null : Math.round(z);
   const jig = !land ? jigCalc(dd, null, null) : null;
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
-      <div><div class="note">العمق التقريبي هنا</div><div class="dbig">${land ? "يابسة" : "≈ " + dd + " م"}</div></div>
+      <div><div class="note">العمق التقريبي هنا</div><div class="dbig">${land ? "يابسة" : noZ ? "—" : "≈ " + dd + " م"}</div></div>
       <button id="dx" style="font-size:20px;color:var(--mute)">✕</button></div>
-    ${land ? "" : `<div style="font-size:14px;margin-top:2px">${depthClass(dd)}</div>`}
+    ${land ? "" : `<div style="font-size:14px;margin-top:2px">${noZ ? "قياس العمق متوقف مؤقتاً — الملاحة والحفظ شغالين" : depthClass(dd)}</div>`}
     ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
-      <div class="dbtns"><button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button><button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
+      <div class="dbtns">${noZ ? "" : `<button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button>`}<button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
     <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO/NOAA — للصيد وما يصلح للملاحة</div>`;
   $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
-    $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
+    if (!noZ) $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
     $("#df").onclick = () => setLocFromPoint(lat, lng, "today");
-    $("#dnav").onclick = () => startNav({ lat, lng, depth: dd, name: "النقطة المختارة" });
+    $("#dnav").onclick = () => startNav({ lat, lng, depth: noZ ? null : dd, name: "النقطة المختارة" });
     $("#dsave").onclick = () => { const nm = prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)); if (!nm) return; const w = wpts(); w.push({ lat, lng, depth: dd, name: nm }); store.set("wpts", w); track("save-point"); toast("⭐ انحفظت النقطة — تلقاها في «نقاطي»"); drawWpts(); };
   }
 }
