@@ -606,7 +606,7 @@ function renderDepth() {
     if (DM) { DM.remove(); DM = null; } dFB = null; DG = null;
     const c = S.loc ? [S.loc.lat, S.loc.lng] : [23.6, 58.6];
     DM = L.map("dmap", { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 14 }).setView(c, 9);
-    DM.attributionControl.setPrefix(false); DM.attributionControl.addAttribution("بيانات الأعماق: GEBCO / NOAA");
+    DM.attributionControl.setPrefix(false); DM.attributionControl.addAttribution("بيانات الأعماق: GEBCO / SRTM15+");
     // أسماء الأماكن بالعربي من قائمة المواقع
     window.TAYAR_COUNTRIES.forEach(cn => cn.regions.forEach(r => r.spots.forEach(sp => {
       L.marker([sp[1], sp[2]], { interactive: false, keyboard: false, icon: L.divIcon({ className: "dplace", html: `<span>${sp[0]}</span>`, iconSize: null }) }).addTo(DM);
@@ -625,13 +625,61 @@ function dLoader(msg, retry) {
   el.innerHTML = `<div class="spin" style="${retry ? "display:none" : ""}"></div><div>${msg}</div>${retry ? `<button class="btn" id="dretry" style="margin-top:10px;width:auto;padding:10px 18px">حاول مرة ثانية</button>` : ""}`;
   if (retry) $("#dretry").onclick = () => { dLoader(null); loadDepthGrid(); };
 }
+// ---------- بيانات الأعماق المحلية (GEBCO / SRTM15+ — مربعات 1° محفوظة مع التطبيق) ----------
+const DT = {}; let DIDX = null;
+function dIndex() { if (!DIDX) DIDX = fetch("d/index.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(x => new Set(x)).catch(() => { DIDX = null; return null; }); return DIDX; }
+function dTile(la, lo) {
+  const k = la + "_" + lo;
+  if (!(k in DT)) DT[k] = (async () => {
+    const idx = await dIndex(); if (!idx) throw new Error("noidx");
+    if (!idx.has(k)) return null; // يابسة بالكامل
+    const r = await fetch("d/" + k + ".bin.gz"); if (!r.ok) throw new Error(r.status);
+    const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    return new Int16Array(buf);
+  })().catch(e => { delete DT[k]; throw e; });
+  return DT[k];
+}
+const DIN = (la, lo) => la >= 12 && la <= 29 && lo >= 32 && lo <= 61;
+function dSampler(T) {
+  const px = (i, j) => { const la = 89 - Math.floor(i / 240), lo = Math.floor(j / 240) - 180, t = T[la + "_" + lo]; if (t === undefined) return NaN; if (t === null) return 50; return t[(i % 240) * 240 + (j % 240)]; };
+  return (lat, lng) => {
+    const gi = (90 - lat) * 240 - 0.5, gj = (lng + 180) * 240 - 0.5, i = Math.floor(gi), j = Math.floor(gj), fi = gi - i, fj = gj - j;
+    const a = px(i, j), b = px(i, j + 1), c = px(i + 1, j), d = px(i + 1, j + 1);
+    if ([a, b, c, d].some(isNaN)) return isNaN(a) ? NaN : a;
+    return (a * (1 - fj) + b * fj) * (1 - fi) + (c * (1 - fj) + d * fj) * fi;
+  };
+}
+async function dTiles(la0, la1, lo0, lo1) {
+  if (!("DecompressionStream" in window)) throw new Error("nods");
+  const T = {}, jobs = [];
+  for (let la = la0; la <= la1; la++) for (let lo = lo0; lo <= lo1; lo++) { if (!DIN(la, lo)) continue; jobs.push(dTile(la, lo).then(t => { T[la + "_" + lo] = t; })); }
+  if (!jobs.length || jobs.length > 40) throw new Error("out");
+  await Promise.all(jobs); return T;
+}
+async function localGrid(p1, p2, W, H) {
+  const R = 6378137, lat = y => (2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) * 180 / Math.PI, lng = x => x / R * 180 / Math.PI;
+  const T = await dTiles(Math.floor(lat(p1.y - 2000)), Math.floor(lat(p2.y + 2000)), Math.floor(lng(p1.x - 2000)), Math.floor(lng(p2.x + 2000)));
+  const S = dSampler(T), v = new Float32Array(W * H), lngs = new Float64Array(W);
+  for (let x = 0; x < W; x++) lngs[x] = lng(p1.x + (x + 0.5) / W * (p2.x - p1.x));
+  for (let y = 0; y < H; y++) { const la = lat(p2.y - (y + 0.5) / H * (p2.y - p1.y)); for (let x = 0; x < W; x++) { const z = S(la, lngs[x]); v[y * W + x] = isNaN(z) ? 50 : z; } }
+  return { v, W, H };
+}
+async function localDepth(lat, lng) {
+  const T = await dTiles(Math.floor(lat - 0.01), Math.floor(lat + 0.01), Math.floor(lng - 0.01), Math.floor(lng + 0.01));
+  const z = dSampler(T)(lat, lng); if (isNaN(z)) throw new Error("nan"); return -z;
+}
 async function fetchGrid(p1, p2, W, H, id) {
+  try { return await localGrid(p1, p2, W, H); } catch (e) { if (id !== dReq) return null; }
+  return fetchGridNOAA(p1, p2, W, H, id);
+}
+async function fetchGridNOAA(p1, p2, W, H, id) {
   const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
   const tries = DG ? 2 : 1;
   for (let k = 0; k < tries; k++) {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), DG ? 20000 : 12000);
     try {
       const r = await fetch(u, { signal: ac.signal }); clearTimeout(to); if (!r.ok) throw new Error(r.status);
+      if (!window.GeoTIFF) throw new Error("nogeotiff");
       const tiff = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer());
       const img = await tiff.getImage(), ras = await img.readRasters({ interleave: true });
       return { v: ras, W: img.getWidth(), H: img.getHeight() };
@@ -640,7 +688,7 @@ async function fetchGrid(p1, p2, W, H, id) {
 }
 async function loadDepthGrid() {
   if (!DM || !document.getElementById("dmap")) return;
-  if (!window.GeoTIFF) { dLoader("نجهز الخريطة…"); return setTimeout(loadDepthGrid, 500); }
+
   const z = DM.getZoom(), st = $("#dstat");
   if (z < 6) { if (st) st.textContent = "• قرّب الخريطة"; return; }
   const b = DM.getBounds().pad(0.3), sz = DM.getSize().multiplyBy(1.6), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
@@ -733,7 +781,8 @@ async function depthAt(lat, lng) {
   dMarker = L.circleMarker([lat, lng], { radius: 9, color: "#f4d58d", weight: 3, fillColor: "#05182b", fillOpacity: .9 }).addTo(DM);
   const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); $("#dwp").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
   let z = null;
-  try {
+  try { z = await localDepth(lat, lng); } catch (e) { z = null; }
+  if (z == null) try {
     const g = encodeURIComponent(JSON.stringify({ x: lng, y: lat, spatialReference: { wkid: 4326 } }));
     const ac = new AbortController(); setTimeout(() => ac.abort(), 8000);
     const r = await fetch(`${NOAA}/identify?geometry=${g}&geometryType=esriGeometryPoint&returnGeometry=false&returnCatalogItems=false&f=json`, { signal: ac.signal });
@@ -748,7 +797,7 @@ async function depthAt(lat, lng) {
     ${land ? "" : `<div style="font-size:14px;margin-top:2px">${noZ ? "قياس العمق متوقف مؤقتاً — الملاحة والحفظ شغالين" : depthClass(dd)}</div>`}
     ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
       <div class="dbtns">${noZ ? "" : `<button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button>`}<button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
-    <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO/NOAA — للصيد وما يصلح للملاحة</div>`;
+    <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO — للصيد وما يصلح للملاحة</div>`;
   $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
     if (!noZ) $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
