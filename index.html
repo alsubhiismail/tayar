@@ -170,7 +170,7 @@ nav.tabs button.on{color:var(--teal)}
 <script data-goatcounter="https://sayditi.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
-<script>window.addEventListener("error",function(e){try{var d=document.getElementById("errbox")||document.body.appendChild(Object.assign(document.createElement("div"),{id:"errbox"}));d.style.cssText="position:fixed;left:8px;right:8px;bottom:90px;z-index:9999;background:#7a1d1d;color:#fff;padding:10px;border-radius:10px;font:12px system-ui;direction:ltr";d.textContent="خطأ: "+(e.message||"")+" @"+(e.filename||"").split("/").pop()+":"+(e.lineno||"")+" — صوّر هالشاشة";}catch(_){}});</script>
+<script>window.addEventListener("error",function(e){if(!e.filename||/^Script error/.test(e.message||""))return;try{var d=document.getElementById("errbox")||document.body.appendChild(Object.assign(document.createElement("div"),{id:"errbox"}));d.style.cssText="position:fixed;left:8px;right:8px;bottom:90px;z-index:9999;background:#7a1d1d;color:#fff;padding:10px;border-radius:10px;font:12px system-ui;direction:ltr";d.textContent="خطأ: "+(e.message||"")+" @"+(e.filename||"").split("/").pop()+":"+(e.lineno||"")+" — صوّر هالشاشة";}catch(_){}});</script>
 <header class="top">
   <div class="brand">
     <div class="logo" style="cursor:pointer"><img src="icons/icon-192.png" alt=""><div>تيار<small>حالة البحر للصياد</small></div></div>
