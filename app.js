@@ -562,7 +562,7 @@ const CONTOURS = [10, 20, 50, 100, 200, 500, 1000];
 let DM = null, DG = null, dTimer = null, dReq = 0, dMarker = null, dFB = null;
 function depthFallback(on) {
   if (!DM) return;
-  if (on && !dFB) { dFB = L.tileLayer.wms(GEBCO, { layers: "GEBCO_2026", format: "image/png", version: "1.3.0", transparent: false, maxZoom: 14 }).addTo(DM); dFB.bringToBack(); track("depth-fallback"); }
+  if (on && !dFB) { dFB = L.tileLayer.wms(GEBCO, { layers: "GEBCO_2026", format: "image/png", version: "1.3.0", transparent: false, maxZoom: 14 }).addTo(DM); dFB.bringToBack(); }
   if (!on && dFB) { DM.removeLayer(dFB); dFB = null; }
 }
 function depthClass(d) {
@@ -620,14 +620,15 @@ function dLoader(msg, retry) {
 }
 async function fetchGrid(p1, p2, W, H, id) {
   const u = `${NOAA}/exportImage?bbox=${p1.x},${p1.y},${p2.x},${p2.y}&bboxSR=3857&imageSR=3857&size=${W},${H}&format=tiff&pixelType=F32&compression=None&interpolation=RSP_BilinearInterpolation&f=image`;
-  for (let k = 0; k < 2; k++) {
-    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
+  const tries = DG ? 2 : 1;
+  for (let k = 0; k < tries; k++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), DG ? 20000 : 12000);
     try {
       const r = await fetch(u, { signal: ac.signal }); clearTimeout(to); if (!r.ok) throw new Error(r.status);
       const tiff = await GeoTIFF.fromArrayBuffer(await r.arrayBuffer());
       const img = await tiff.getImage(), ras = await img.readRasters({ interleave: true });
       return { v: ras, W: img.getWidth(), H: img.getHeight() };
-    } catch (e) { clearTimeout(to); if (id !== dReq) return null; if (k === 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
+    } catch (e) { clearTimeout(to); if (id !== dReq) return null; if (k === tries - 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
   }
 }
 async function loadDepthGrid() {
@@ -637,7 +638,7 @@ async function loadDepthGrid() {
   if (z < 6) { if (st) st.textContent = "• قرّب الخريطة"; return; }
   const b = DM.getBounds().pad(0.3), sz = DM.getSize().multiplyBy(1.6), p1 = L.CRS.EPSG3857.project(b.getSouthWest()), p2 = L.CRS.EPSG3857.project(b.getNorthEast());
   const id = ++dReq, first = !DG;
-  if (first) dLoader("نحمّل خريطة الأعماق…");
+  if (first) { depthFallback(true); if (st) st.textContent = "• نحمّل خطوط الأعماق…"; }
   try {
     // مرحلة 1: سريعة وخفيفة
     const s1 = Math.min(1, 260 / Math.max(sz.x, sz.y));
@@ -656,7 +657,7 @@ async function loadDepthGrid() {
   } catch (e) {
     console.error(e); if (id !== dReq) return;
     if (st) st.textContent = "";
-    dLoader(null); depthFallback(true);
+    dLoader(null); depthFallback(true); if (!DG) track("depth-fallback");
     if (st) st.textContent = "• خريطة احتياطية — خطوط الأعماق ترجع لما يرجع خادم البيانات";
   }
 }
