@@ -807,7 +807,8 @@ async function depthAt(lat, lng) {
     ${land ? "" : `<div style="font-size:14px;margin-top:2px">${noZ ? "قياس العمق متوقف مؤقتاً — الملاحة والحفظ شغالين" : depthClass(dd)}</div>`}
     ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
       <div class="dbtns">${noZ ? "" : `<button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button>`}<button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
-    <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO — للصيد وما يصلح للملاحة</div>`;
+    <div class="note" style="margin-top:6px;font-size:11px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><bdi dir="ltr" style="user-select:all;-webkit-user-select:all">${lat.toFixed(5)}, ${lng.toFixed(5)}</bdi><button class="unitbtn" id="dcp" style="margin:0">📋 انسخ الإحداثيات</button><span>تقريبي من GEBCO — للصيد وما يصلح للملاحة</span></div>`;
+  if ($("#dcp")) $("#dcp").onclick = () => copyCoords(lat, lng);
   $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); $("#dsr").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
     if (!noZ) $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
@@ -920,6 +921,13 @@ function stopNav() {
 }
 
 // ---------- اختيار الموقع ----------
+function dmm(v, pos, neg) { const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60; return `${d}°${m.toFixed(3).padStart(6, "0")}'${v >= 0 ? pos : neg}`; }
+function copyCoords(lat, lng) {
+  const txt = `${lat.toFixed(5)}, ${lng.toFixed(5)}\n${dmm(lat, "N", "S")} ${dmm(lng, "E", "W")}`;
+  const done = () => { toast("انسخت الإحداثيات"); track("coords-copy"); };
+  const fb = () => { const t = document.createElement("textarea"); t.value = txt; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;opacity:0"; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 99999); try { document.execCommand("copy"); done(); } catch (e) { toast(txt); } t.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fb); else fb();
+}
 // ---------- إدخال الإحداثيات والبحث بالاسم ----------
 function parseCoords(s) {
   if (!s) return null;
