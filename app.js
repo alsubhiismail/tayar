@@ -1198,6 +1198,8 @@ load();
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
+// نطلب من المتصفح يحفظ بيانات التطبيق (النقاط المحفوظة) بشكل دائم وما يمسحها لما تمتلي الذاكرة
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/\/t24\//.test(location.pathname)) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}
