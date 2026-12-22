@@ -276,6 +276,17 @@ function verdictOf(d, loc) {
       ansOverride = "اطلع الصبح بس ⚠️"; level = "y";
     } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
+  // الموج الداخل على الساحل مباشرة: على الشاطئ والكورنيش يبان أقوى من الرقم المتوقع في البحر
+  let shore = "";
+  if (loc && loc.sea != null) {
+    const on = hs.filter(h => h.wave != null && h.wave >= 0.5 && h.wavedir != null && Math.abs(((h.wavedir - loc.sea) % 360 + 540) % 360 - 180) <= 50);
+    if (on.length) {
+      const top = on.reduce((a, h) => h.wave > a.wave ? h : a, on[0]);
+      shore = ` 🌊 الموج داخل على الساحل مباشرة من ${dirName(top.wavedir)}، فعلى الشاطئ والكورنيش بيكون أقوى من الرقم، وأعلى الموجات توصل حوالي ${r1(top.wave * 1.6)} م. الصيد من الشاطئ صعب، وانتبه عند نزول القارب ورجوعه.`;
+      if (level === "g") { level = "y"; ansOverride = null; why = `الريح هادية، بس ${shore.trim().slice(3)}`; shore = ""; }
+    }
+  }
+  why += shore;
   const ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
   return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note };
 }
@@ -668,6 +679,29 @@ async function localDepth(lat, lng) {
   const T = await dTiles(Math.floor(lat - 0.01), Math.floor(lat + 0.01), Math.floor(lng - 0.01), Math.floor(lng + 0.01));
   const z = dSampler(T)(lat, lng); if (isNaN(z)) throw new Error("nan"); return -z;
 }
+// اتجاه البحر من الساحل (من خريطة الأعماق): نقيس العمق حول النقطة على بعد 4 كم في 24 اتجاه، والأعمق يحدد وين البحر
+const SEA = {};
+function seaward(lat, lng) {
+  const k = lat.toFixed(3) + "_" + lng.toFixed(3);
+  if (!(k in SEA)) SEA[k] = (async () => {
+    if (!DIN(lat, lng)) return null;
+    const T = await dTiles(Math.floor(lat - 0.05), Math.floor(lat + 0.05), Math.floor(lng - 0.05), Math.floor(lng + 0.05));
+    const Z = dSampler(T); let sx = 0, sy = 0;
+    for (let b = 0; b < 360; b += 15) {
+      const r = b * Math.PI / 180, la = lat + 4000 * Math.cos(r) / 111320, lo = lng + 4000 * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180));
+      const d = -Z(la, lo); if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
+    }
+    if (Math.hypot(sx, sy) < 20) return null;
+    return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
+  })().catch(() => null);
+  return SEA[k];
+}
+async function applySea() {
+  const loc = S.loc; if (!loc || !S.data) return;
+  const b = await seaward(loc.lat, loc.lng);
+  if (b == null || S.loc !== loc || !S.data) return;
+  loc.sea = b; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
+}
 async function fetchGrid(p1, p2, W, H, id) {
   try { return await localGrid(p1, p2, W, H); } catch (e) { if (id !== dReq) return null; }
   return fetchGridNOAA(p1, p2, W, H, id);
@@ -1005,7 +1039,7 @@ async function load() {
   S.loading = true; S.offline = false;
   if (cached) { try { S.data = build(cached, S.loc); } catch (e) {} }
   render();
-  if (cached && Date.now() - cached.ts < 2 * HOUR) { S.loading = false; return; }
+  if (cached && Date.now() - cached.ts < 2 * HOUR) { S.loading = false; applySea(); return; }
   try {
     const raw = await fetchAll(S.loc);
     store.set(key, raw); S.data = build(raw, S.loc);
@@ -1013,7 +1047,7 @@ async function load() {
     console.error(e);
     if (cached) { S.offline = true; toast("📴 ما فيه إنترنت — نعرض آخر بيانات محفوظة"); }
   }
-  S.loading = false; render();
+  S.loading = false; render(); applySea();
 }
 
 // ---------- المشاركة (بطاقة واتساب) ----------
@@ -1115,6 +1149,8 @@ load();
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
+// نطلب من المتصفح يحفظ بيانات التطبيق (النقاط المحفوظة) بشكل دائم وما يمسحها لما تمتلي الذاكرة
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}
