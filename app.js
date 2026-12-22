@@ -276,19 +276,27 @@ function verdictOf(d, loc) {
       ansOverride = "اطلع الصبح بس ⚠️"; level = "y";
     } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
-  // الموج الداخل على الساحل مباشرة: على الشاطئ والكورنيش يبان أقوى من الرقم المتوقع في البحر
-  let shore = "";
+  let ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
+  // المرفأ ولا الشاطئ: الموج الداخل على الساحل مباشرة يكبر عند الشاطئ، فإنزال القارب من الشاطئ يصير خطر حتى لو البحر نفسه هادي
+  let launch = null;
   if (loc && loc.sea != null) {
-    const on = hs.filter(h => h.wave != null && h.wave >= 0.5 && h.wavedir != null && Math.abs(((h.wavedir - loc.sea) % 360 + 540) % 360 - 180) <= 50);
-    if (on.length) {
-      const top = on.reduce((a, h) => h.wave > a.wave ? h : a, on[0]);
-      shore = ` 🌊 الموج داخل على الساحل مباشرة من ${dirName(top.wavedir)}، فعلى الشاطئ والكورنيش بيكون أقوى من الرقم، وأعلى الموجات توصل حوالي ${r1(top.wave * 1.6)} م. الصيد من الشاطئ صعب، وانتبه عند نزول القارب ورجوعه.`;
-      if (level === "g") { level = "y"; ansOverride = null; why = `الريح هادية، بس ${shore.trim().slice(3)}`; shore = ""; }
+    const on = hs.filter(h => h.wave != null && h.wavedir != null && Math.abs(((h.wavedir - loc.sea) % 360 + 540) % 360 - 180) <= 50);
+    const top = on.length ? on.reduce((a, h) => h.wave > a.wave ? h : a, on[0]) : null;
+    const bl = !top ? "g" : top.wave >= 0.5 ? "r" : top.wave >= 0.3 ? "y" : "g";
+    const rank = { g: 0, y: 1, r: 2 }, hl = level, beach = rank[bl] > rank[hl] ? bl : hl;
+    const T = { g: "اطلع ✅", y: "بحذر ⚠️", r: "لا تطلع ⛔" };
+    launch = { harbor: { l: hl, t: ansOverride || T[hl] }, beach: { l: beach, t: T[beach] } };
+    if (beach !== hl) {
+      const sw = `الموج داخل على الساحل مباشرة من ${dirName(top.wavedir)}، وعند الشاطئ يكبر: أعلى الموجات توصل حوالي ${r1(top.wave * 1.6)} م`;
+      if (beach === "r") {
+        ans = "اطلع من المرفأ بس ⚓"; level = "y";
+        why = (hl === "g" ? `البحر نفسه هادي، فالطلعة من المرفأ زينة. بس ${sw}، فإنزال القارب من الشاطئ خطر، والصيد من الشاطئ صعب.` : `${why} ومن الشاطئ لا تطلع: ${sw}.`);
+      } else {
+        ans = "اطلع ✅ والشاطئ بحذر"; why += ` ${sw}، فانتبه عند إنزال القارب من الشاطئ ورجوعه.`;
+      }
     }
   }
-  why += shore;
-  const ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
-  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note };
+  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch };
 }
 function bestWindows(hs) {
   const top = hs.filter(h => h.score >= 7);
@@ -407,7 +415,7 @@ function renderDay() {
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}</div>
-    <div class="ans">${V.ans}</div><div class="why">${esc(V.why)}</div>
+    <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}</div>`;
   if (!far) {
     html += `<div class="card fade"><h3>مؤشر نشاط الأسماك <span class="note">${lbl}</span></h3><div class="gauge">
