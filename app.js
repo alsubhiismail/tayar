@@ -675,7 +675,7 @@ function dTile(la, lo) {
   })().catch(e => { delete DT[k]; throw e; });
   return DT[k];
 }
-const DIN = (la, lo) => la >= 12 && la <= 29 && lo >= 32 && lo <= 61;
+const DIN = (la, lo) => la >= 12 && la < 30 && lo >= 32 && lo < 62;
 function dSampler(T) {
   const px = (i, j) => { const la = 89 - Math.floor(i / 240), lo = Math.floor(j / 240) - 180, t = T[la + "_" + lo]; if (t === undefined) return NaN; if (t === null) return 50; return t[(i % 240) * 240 + (j % 240)]; };
   return (lat, lng) => {
