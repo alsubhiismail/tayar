@@ -307,6 +307,45 @@ function verdictOf(d, loc) {
   }
   return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch };
 }
+// الكاستنج من الشاطئ: الريح بالنسبة للي واقف على الساحل، والموج الواصل للشاطئ، والوقت حول المد العالي (ساعتين قبله وبعده)
+const angDiff = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+function castHour(h, sea) {
+  if (h.wind == null || h.wdir == null || h.wave == null) return null;
+  const a = angDiff(h.wdir, sea), side = a <= 50 ? "head" : a >= 130 ? "tail" : "cross";
+  const [g, y] = { head: [10, 15], cross: [12, 18], tail: [15, 20] }[side];
+  const w = h.wavedir != null && angDiff(h.wavedir, sea) > 90 ? h.wave * 0.5 : h.wave;
+  const wy = h.waveper != null && h.waveper >= 9 ? 0.8 : 1.0; // السويل الطويل يوصل أبعد على الشاطئ
+  let l = "g";
+  if (h.wind > g || w >= 0.5 || (h.gust || 0) > 20) l = "y";
+  if (h.wind > y || w >= wy || (h.gust || 0) > 25 || (h.code != null && h.code >= 95)) l = "r";
+  return { l, side, w };
+}
+function castOf(D, loc, tides) {
+  if (loc.sea == null || !loc.coast) return null;
+  const from = D.i === 0 ? Date.now() - HOUR : D.t0;
+  const hs = D.hours.filter(h => h.t > from).map(h => ({ h, c: castHour(h, loc.sea) })).filter(x => x.c);
+  if (!hs.length) return null;
+  const his = tides.filter(t => t.hi);
+  hs.forEach(x => { x.hi = his.find(t => Math.abs(t.t - x.h.t) <= 2 * HOUR); x.s = x.h.score + (x.hi ? 1.5 : 0); });
+  const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
+  const level = gs.length >= hs.length * 0.6 ? "g" : pool.length ? "y" : "r";
+  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
+  const wins = [], ok = new Set(pool.map(x => x.h.t));
+  [...pool].sort((a, b) => b.s - a.s).forEach(x => {
+    if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
+    let a = x.h.t, b = x.h.t + HOUR;
+    if (ok.has(a - HOUR)) a -= HOUR;
+    if (ok.has(b)) b += HOUR;
+    wins.push({ from: a, to: b, hi: x.hi });
+  });
+  const ref = pool.length ? [...pool].sort((a, b) => b.s - a.s)[0] : hs.reduce((a, x) => x.h.wind / 15 + x.c.w > a.h.wind / 15 + a.c.w ? x : a, hs[0]);
+  const H = ref.h, sd = H.wind < 8 ? "خفيفة، ما تأثر على الرمية" : { head: "في وجهك، تقصّر الرمية", cross: "من جنبك، تسحب الخيط", tail: "من وراك، تساعد الرمية" }[ref.c.side];
+  const wmax = Math.max(...hs.map(x => x.c.w));
+  let warn = "";
+  if (hs.some(x => x.h.code != null && x.h.code >= 95)) warn = "عواصف رعدية متوقعة: لا ترفع قصبة والبرق قريب.";
+  else if (wmax >= 0.5) warn = "الموج يوصل الشاطئ بقوة، فابتعد عن الصخور وحافة الكورنيش ولا تعطي ظهرك للبحر.";
+  return { level, ans, wins: wins.sort((a, b) => a.from - b.from), t: H.t, wind: H.wind, wdir: H.wdir, sd, wave: H.wave, warn };
+}
 function bestWindows(hs) {
   const top = hs.filter(h => h.score >= 7);
   const pick = top.length ? top : [...hs].sort((a, b) => b.score - a.score).slice(0, 3).sort((a, b) => a.t - b.t);
@@ -424,7 +463,7 @@ function renderDay() {
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}</div>
-    <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
+    <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ بالقارب من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ إنزال القارب من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر.</div>` : ""}</div>`;
   if (!far) {
     html += `<div class="card fade"><h3>مؤشر نشاط الأسماك <span class="note">${lbl}</span></h3><div class="gauge">
@@ -432,6 +471,12 @@ function renderDay() {
       <div><div class="note" style="margin-bottom:4px">أفضل أوقات ${D.i === 0 ? "اليوم" : "هذا اليوم"}:</div>
       ${D.best.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)} • ${b.max}</span>`).join("")}</div></div></div>`;
   }
+  const C = far ? null : castOf(D, S.loc, S.data.tides);
+  if (C) html += `<div class="card fade" id="castCard"><h3>🎣 الكاستنج من الشاطئ <span class="castv ${C.level}">${C.ans}</span></h3>
+    ${C.wins.length ? `<div class="note" style="margin-bottom:4px">أنسب الأوقات:</div>${C.wins.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)}${b.hi ? " • حول المد العالي" : ""}</span>`).join("")}` : ""}
+    <div class="row"><span>💨 الريح الساعة ${fmtH(C.t)}</span><span>${SR(C.wind)} ${SU()} <span class="m">${C.sd}</span></span></div>
+    <div class="row"><span>🌊 الموج</span><span>${r1(C.wave)} م</span></div>
+    ${C.warn ? `<div style="margin-top:8px;font-size:14px;line-height:1.6">⚠️ ${C.warn}</div>` : ""}</div>`;
   const tmax = dmax("temp"), tmin = (() => { const v = D.hours.map(x => x.temp).filter(x => x != null); return v.length ? Math.min(...v) : null; })();
   const dayCode = (() => { const v = D.hours.filter(x => { const hh = new Date(x.t).getHours(); return hh >= 8 && hh <= 17; }).map(x => x.code).filter(x => x != null); return v.length ? Math.max(...v.filter(c => c < 95).concat(v.some(c => c >= 95) ? [95] : [])) : null; })();
   const W0 = far ? wxInfo(dayCode, D.t0 + 12 * HOUR) : wxInfo(h.code, h.t), rainMax = dmax("rain");
@@ -705,17 +750,18 @@ async function localDepth(lat, lng) {
   const z = dSampler(T)(lat, lng); if (isNaN(z)) throw new Error("nan"); return -z;
 }
 // اتجاه البحر من الساحل (من خريطة الأعماق): نقيس العمق حول النقطة على بعد 4 كم في 24 اتجاه، والأعمق يحدد وين البحر
-const SEA = {};
+const SEA = {}, COAST = {}; // COAST: فيه بر على بعد 4 إلى 8 كم
 function seaward(lat, lng) {
   const k = lat.toFixed(3) + "_" + lng.toFixed(3);
   if (!(k in SEA)) SEA[k] = (async () => {
     if (!DIN(lat, lng)) return null;
-    const T = await dTiles(Math.floor(lat - 0.05), Math.floor(lat + 0.05), Math.floor(lng - 0.05), Math.floor(lng + 0.05));
-    const Z = dSampler(T); let sx = 0, sy = 0;
+    const T = await dTiles(Math.floor(lat - 0.1), Math.floor(lat + 0.1), Math.floor(lng - 0.1), Math.floor(lng + 0.1));
+    const Z = dSampler(T); let sx = 0, sy = 0, land = 0;
     for (let b = 0; b < 360; b += 15) {
       const r = b * Math.PI / 180, la = lat + 4000 * Math.cos(r) / 111320, lo = lng + 4000 * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180));
-      const d = -Z(la, lo); if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
+      const d = -Z(la, lo); if (d <= 0 || Z(2 * la - lat, 2 * lo - lng) >= 0) land++; if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
     }
+    COAST[k] = land >= 2;
     if (Math.hypot(sx, sy) < 20) return null;
     return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
   })().catch(() => null);
@@ -725,7 +771,7 @@ async function applySea() {
   const loc = S.loc; if (!loc || !S.data) return;
   const b = await seaward(loc.lat, loc.lng);
   if (b == null || S.loc !== loc || !S.data) return;
-  loc.sea = b; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
+  loc.sea = b; loc.coast = !!COAST[loc.lat.toFixed(3) + "_" + loc.lng.toFixed(3)]; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
 }
 async function fetchGrid(p1, p2, W, H, id) {
   try { return await localGrid(p1, p2, W, H); } catch (e) { if (id !== dReq) return null; }
