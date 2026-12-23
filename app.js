@@ -1087,18 +1087,32 @@ function parseCoords(s) {
   if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return null;
   return { lat: +lat.toFixed(5), lng: +lng.toFixed(5) };
 }
+// أسماء الأماكن في قائمة تيار أول، لأن أسماء بعضها على الخريطة العامة تختلف (مثل مصيرة)
+const normAr = t => t.replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/(^|\s)(جزيره|جزر|شاطئ|شاطي|ميناء|ولايه|مدينه|نيابه)\s+/g, " ").replace(/(^|\s)ال/g, "$1").replace(/\s+/g, " ").trim();
+function spotSearch(q) {
+  const n = normAr(q); if (n.length < 2) return [];
+  const out = [];
+  window.TAYAR_COUNTRIES.forEach(c => c.regions.forEach(r => r.spots.forEach(s => {
+    const m = normAr(s[0]), k = m === n ? 0 : m.startsWith(n) ? 1 : m.includes(n) || (m.length > 3 && n.includes(m)) ? 2 : 9;
+    if (k < 9) out.push({ k, lat: s[1], lng: s[2], name: `${s[0]}، ${c.name}` });
+  })));
+  return out.sort((a, b) => a.k - b.k).slice(0, 4);
+}
 async function geoSearch(q, vb) {
   const c = parseCoords(q);
   if (c) return [{ ...c, name: `${c.lat}, ${c.lng}` }];
+  const own = spotSearch(q);
+  try {
   const ac = new AbortController(); setTimeout(() => ac.abort(), 10000);
   const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ar${vb ? "&viewbox=" + vb : ""}&q=${encodeURIComponent(q)}`, { signal: ac.signal });
   if (!r.ok) throw new Error(r.status);
   const j = await r.json();
-  return j.map(x => ({ lat: +(+x.lat).toFixed(4), lng: +(+x.lon).toFixed(4), name: x.display_name.split(",").slice(0, 3).join("،") }));
+  return own.concat(j.map(x => ({ lat: +(+x.lat).toFixed(4), lng: +(+x.lon).toFixed(4), name: x.display_name.split(",").slice(0, 3).join("،") })));
+  } catch (e) { if (own.length) return own; throw e; }
 }
 function searchBox(id, onPick, ph, getMap) {
   return {
-    html: `<div class="srch"><input id="${id}" type="search" enterkeyhint="search" placeholder="${ph || "ابحث باسم المكان أو اكتب إحداثيات"}"><button class="btn" id="${id}Go">بحث</button></div><div id="${id}Res" class="list" style="margin-bottom:8px"></div>`,
+    html: `<div class="srch"><input id="${id}" type="search" dir="auto" enterkeyhint="search" placeholder="${ph || "ابحث باسم المكان أو اكتب إحداثيات"}"><button class="btn" id="${id}Go">بحث</button></div><div id="${id}Res" class="list" style="margin-bottom:8px"></div>`,
     bind() {
       const inp = $("#" + id), res = $("#" + id + "Res");
       const go = async () => {
