@@ -266,7 +266,7 @@ function seasonalNote(loc, t) {
   const m = new Date(t).getMonth() + 1, reg = regionOf(loc);
   if (loc.country === "OM" && ["ظفار", "الوسطى", "جنوب الشرقية"].includes(reg) && m >= 6 && m <= 8)
     return "موسم الخريف: بحر العرب مفتوح وأمواجه عالية، وأغلب الصيادين يوقفون الطلعات بالقوارب الصغيرة.";
-  if ((["OM", "AE", "QA", "BH", "KW", "IQ"].includes(loc.country) || (loc.country === "SA" && reg === "الخليج العربي")) && (m >= 11 || m <= 3) && reg !== "ظفار" && reg !== "الوسطى")
+  if ((["OM", "AE", "QA", "BH", "KW", "IQ", "IR"].includes(loc.country) || (loc.country === "SA" && reg === "الخليج العربي")) && (m >= 11 || m <= 3) && reg !== "ظفار" && reg !== "الوسطى")
     return "موسم رياح الشمال: تابع الهبّات، الشمال يقوم فجأة ويرفع البحر بسرعة.";
   if (["SA", "EG", "YE"].includes(loc.country) && reg === "البحر الأحمر")
     return "البحر الأحمر: المد فيه ضعيف، فالتيار والريح هم الأهم في قرارك.";
@@ -310,10 +310,16 @@ function verdictOf(d, loc) {
       ansOverride = "اطلع الصبح بس ⚠️"; level = "y";
     } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
+  // ناقص موج أو ريح: ما نعطي «اطلع»، لأن واحد منهم لحاله ما يكفي
+  if (wave == null || wind == null) {
+    if (level === "g") { level = "y"; why = wave == null ? `الريح هادية (لحد ${fw(wind)} ${SU()}).` : `الموج هادي (لحد ${r1(wave)} م).`; }
+    ansOverride = null;
+    why += wave == null ? " بس ما عندنا بيانات موج لهالمكان، فشوف البحر بعينك قبل ما تطلع." : " بس ما عندنا بيانات ريح لهالوقت، فشوف حكم باكر أو جرّب بعد شوي.";
+  }
   let ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
   // المرفأ ولا الشاطئ: الموج الداخل على الساحل مباشرة يكبر عند الشاطئ، فإنزال القارب من الشاطئ يصير خطر حتى لو البحر نفسه هادي
   let launch = null;
-  if (loc && loc.sea != null) {
+  if (loc && loc.sea != null && wave != null && wind != null) {
     const on = hs.filter(h => h.wave != null && h.wavedir != null && Math.abs(((h.wavedir - loc.sea) % 360 + 540) % 360 - 180) <= 50);
     const top = on.length ? on.reduce((a, h) => h.wave > a.wave ? h : a, on[0]) : null;
     let bl = !top ? "g" : top.wave >= 0.5 ? "r" : top.wave >= 0.3 ? "y" : "g";
