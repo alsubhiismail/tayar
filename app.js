@@ -1137,6 +1137,48 @@ function useGPS() {
     setLoc({ name: "موقعي الحالي", sub: n ? "قرب " + n.near : "", lat, lng, country: n ? n.country : "OM", region: n ? n.region : "" });
   }, () => toast("ما قدرنا نحدد موقعك — اسمح للتطبيق بالموقع من الإعدادات"), { enableHighAccuracy: true, timeout: 12000 });
 }
+// يفتح على موقع المستخدم تلقائياً. ما نبدّل المكان إلا بعد ما تجهز بياناته، عشان اللي في البحر بإشارة ضعيفة ما تضيع عليه آخر بيانات
+const AUTO = () => store.get("auto", true);
+const nearSpotM = (lat, lng) => { let b = null, bd = 1e12; window.TAYAR_COUNTRIES.forEach(c => c.regions.forEach(r => r.spots.forEach(s => { const d = distM(lat, lng, s[1], s[2]); if (d < bd) { bd = d; b = { name: s[0], sub: r.name + " • " + c.name, lat: s[1], lng: s[2], country: c.code, region: r.name }; } }))); return { spot: b, d: bd }; };
+async function seaNear(lat, lng, spotD) {
+  if (spotD <= 5000) return true;
+  if (!DIN(lat, lng)) return spotD <= 25000;
+  try {
+    const Z = dSampler(await dTiles(Math.floor(lat - 0.25), Math.floor(lat + 0.25), Math.floor(lng - 0.25), Math.floor(lng + 0.25)));
+    for (let d = 0; d <= 24000; d += 3000) for (let b = 0; b < 360; b += 15) {
+      const r = b * PI / 180; if (Z(lat + d * Math.cos(r) / 111320, lng + d * Math.sin(r) / (111320 * Math.cos(lat * PI / 180))) < -1) return true;
+    }
+    return false;
+  } catch (e) { return spotD <= 25000; }
+}
+let autoBusy = false, autoAt = 0;
+function autoLoc(first) {
+  const fail = () => { autoBusy = false; if (first && !S.loc) openLocSheet(); };
+  if (autoBusy) return;
+  if (!AUTO() || !navigator.geolocation || navigator.onLine === false) return fail();
+  autoBusy = true; autoAt = Date.now();
+  const start = S.loc;
+  if (first) toast("نحدد موقعك…");
+  navigator.geolocation.getCurrentPosition(async p => {
+    try {
+      const lat = +p.coords.latitude.toFixed(2), lng = +p.coords.longitude.toFixed(2), N = nearSpotM(lat, lng);
+      if (start && distM(lat, lng, start.lat, start.lng) < 5000) return;
+      let loc;
+      if (await seaNear(lat, lng, N.d)) loc = { name: "موقعي الحالي", sub: "قرب " + N.spot.name, lat, lng, country: N.spot.country, region: N.spot.region };
+      else if (!start) loc = N.spot; // بعيد عن البحر: أقرب مكان ساحلي، واللي عنده مكان محفوظ يبقى عليه
+      else return;
+      const key = "cache_" + loc.lat + "_" + loc.lng, c = store.get(key, null);
+      if (!c || Date.now() - c.ts > 2 * HOUR) store.set(key, await fetchAll(loc));
+      if (S.loc !== start || S.tab !== "today" || !$("#sheet").classList.contains("hidden")) return; // المستخدم اختار شي بنفسه
+      setLoc(loc);
+      toast(loc === N.spot ? `📍 أقرب ساحل لك: ${loc.name}` : `📍 فتحنا على موقعك، ${loc.sub}`);
+    } catch (e) { console.warn(e); if (first && !S.loc) openLocSheet(); }
+    finally { autoBusy = false; }
+  }, e => {
+    if (e.code === 1) store.set("auto", false); // رفض الإذن: ما نسأله كل مرة
+    fail();
+  }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 5 * 60e3 });
+}
 let sheetCountry = null;
 function openSheet(html, back) {
   $("#sheetBody").innerHTML = `<div style="position:sticky;top:-18px;z-index:5;display:flex;justify-content:space-between;align-items:center;background:var(--bg2);margin:-18px -16px 10px;padding:12px 16px;border-bottom:1px solid var(--line)">
@@ -1154,9 +1196,11 @@ function openLocSheet() {
   const c = C.find(x => x.code === sheetCountry);
   openSheet(`<h2>اختر الموقع</h2>
     <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn" id="sGPS">📍 موقعي</button><button class="btn ghost" id="sMap">🗺️ من الخريطة</button></div>
+    <button class="btn ghost" id="sAuto" style="margin-bottom:12px;font-size:14px">${AUTO() ? "✅" : "⬜"} افتح التطبيق على موقعي تلقائياً</button>
     ${S.favs.length ? `<div class="reg">⭐ المفضلة</div><div class="list">${S.favs.map((f, i) => `<button data-f="${i}"><span>${esc(f.name)} <span class="note">${esc(f.sub || "")}</span></span><span class="note" data-rm="${i}">✕</span></button>`).join("")}</div>` : `<p class="note">💡 اضغط ☆ بجانب اسم الموقع لإضافته للمفضلة.</p>`}
     <div class="cty" style="margin-top:8px">${C.map(x => `<button data-c="${x.code}" class="${x.code === sheetCountry ? "on" : ""}">${x.flag} ${x.name}</button>`).join("")}</div>
     ${c.regions.map((r, ri) => `<div class="reg">${r.name}</div><div class="list">${r.spots.map((s, si) => `<button data-r="${ri}" data-s="${si}"><span>${s[0]}</span><span class="note">‹</span></button>`).join("")}</div>`).join("")}`);
+  $("#sAuto").onclick = () => { const on = !AUTO(); store.set("auto", on); if (on) { closeSheet(); autoLoc(!S.loc); } else openLocSheet(); };
   $("#sGPS").onclick = useGPS; $("#sMap").onclick = openMap;
   $("#sheetBody").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { sheetCountry = b.dataset.c; openLocSheet(); });
   $("#sheetBody").querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
@@ -1298,7 +1342,7 @@ function showOnboarding() {
     ob.querySelectorAll(".dots i").forEach((d, k) => d.classList.toggle("on", k === i));
     $("#obNext").textContent = i === SLIDES.length - 1 ? "يلا نبدأ 🎣" : "التالي";
   };
-  const done = () => { track("new-user"); store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) openLocSheet(); };
+  const done = () => { track("new-user"); store.set("onboarded", true); ob.classList.add("hidden"); if (!S.loc) autoLoc(true); };
   const bindInst = () => { const b = $("#obInstall"); if (b) b.onclick = async () => { S.installEvt.prompt(); S.installEvt = null; }; };
   ob.querySelectorAll(".tabsw button").forEach(b => b.onclick = () => {
     ob.querySelectorAll(".tabsw button").forEach(x => x.classList.toggle("on", x === b));
@@ -1320,8 +1364,9 @@ window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.inst
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if (b.dataset.tab !== "today") S.dayIdx = S.dayIdx; setTab(b.dataset.tab); });
 
 render();
-if (!store.get("onboarded", false)) showOnboarding();
+if (!store.get("onboarded", false)) showOnboarding(); else autoLoc(!S.loc);
 load();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && store.get("onboarded", false) && Date.now() - autoAt > HOUR) autoLoc(false); });
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
