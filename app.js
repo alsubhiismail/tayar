@@ -113,6 +113,7 @@ async function getJSON(url, tries = 2) {
       const r = await fetch(url, { signal: ac.signal });
       clearTimeout(to);
       if (r.status === 400) throw Object.assign(new Error("bad request"), { fatal: true });
+      if (r.status === 429) throw Object.assign(new Error("limit"), { fatal: true, limit: true });
       if (!r.ok) throw new Error("HTTP " + r.status);
       return await r.json();
     } catch (e) {
@@ -125,10 +126,34 @@ async function getJSON(url, tries = 2) {
 async function fetchMarine(lats, lngs) {
   for (const days of [16, 10, 8, 7]) {
     const u = `https://marine-api.open-meteo.com/v1/marine?latitude=${lats.join(",")}&longitude=${lngs.join(",")}&hourly=${MARINE_VARS}&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`;
-    try { const j = await getJSON(u); return Array.isArray(j) ? j : [j]; } catch (e) { if (days === 7) throw e; }
+    try { const j = await getJSON(u); return Array.isArray(j) ? j : [j]; } catch (e) { if (days === 7 || e.limit) throw e; }
   }
 }
 const hasWaves = m => m && m.hourly && (m.hourly.wave_height || []).some(v => v != null);
+// المصدر الاحتياطي للطقس: هيئة الأرصاد النرويجية MET Norway (CC BY 4.0). يستخدم فقط لما يرفض المصدر الأول
+// ما يعطي الهبّات ولا الرؤية لمنطقتنا، وبعد أول يومين ونص يعطي قراءة كل 6 ساعات فنحسب اللي بينها
+const MET_WMO = [["thunder", 95], ["fog", 45], ["heavyrainshowers", 82], ["lightrainshowers", 80], ["rainshowers", 81], ["heavyrain", 65], ["lightrain", 61], ["rain", 63], ["heavys", 75], ["snow", 73], ["sleet", 67], ["partlycloudy", 2], ["fair", 1], ["clearsky", 0], ["cloudy", 3]];
+const metCode = c => { const m = c && MET_WMO.find(x => c.includes(x[0])); return m ? m[1] : null; };
+async function fetchMet(loc) {
+  const j = await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+loc.lat).toFixed(3)}&lon=${(+loc.lng).toFixed(3)}`, 1);
+  const T = j.properties.timeseries.map(x => {
+    const d = x.data.instant.details, n = x.data.next_1_hours || x.data.next_6_hours || x.data.next_12_hours, kn = d.wind_speed * 1.943844, a = d.wind_from_direction * PI / 180;
+    return { t: Date.parse(x.time) / 1000, kn, u: Math.sin(a), v: Math.cos(a), p: d.air_pressure_at_sea_level, T: d.air_temperature, f: d.apparent_air_temperature, c: d.cloud_area_fraction, h: d.relative_humidity, w: metCode(n && n.summary && n.summary.symbol_code) };
+  }).filter(x => isFinite(x.kn));
+  if (T.length < 24) throw new Error("met short");
+  const H = { time: [], weather_code: [], visibility: [], relative_humidity_2m: [], apparent_temperature: [], temperature_2m: [], wind_speed_10m: [], wind_direction_10m: [], wind_gusts_10m: [], pressure_msl: [], cloud_cover: [], precipitation_probability: [] };
+  let i = 0;
+  for (let t = T[0].t; t <= T[T.length - 1].t; t += 3600) {
+    while (i < T.length - 2 && T[i + 1].t <= t) i++;
+    const A = T[i], B = T[i + 1], k = clamp((t - A.t) / (B.t - A.t), 0, 1), L = q => A[q] == null ? null : B[q] == null ? A[q] : A[q] + (B[q] - A[q]) * k;
+    const kn = L("kn");
+    H.time.push(t); H.weather_code.push(A.w); H.visibility.push(null); H.relative_humidity_2m.push(L("h")); H.apparent_temperature.push(L("f")); H.temperature_2m.push(L("T"));
+    H.wind_speed_10m.push(kn); H.wind_direction_10m.push((Math.atan2(L("u"), L("v")) * 180 / PI + 360) % 360);
+    H.wind_gusts_10m.push(kn * 1.6); // تقدير متحفظ لأن المصدر ما يعطي الهبّات
+    H.pressure_msl.push(L("p")); H.cloud_cover.push(L("c")); H.precipitation_probability.push(null);
+  }
+  return { hourly: H, met: true };
+}
 async function fetchAll(loc) {
   let marine = (await fetchMarine([loc.lat], [loc.lng]))[0];
   let snapped = null;
@@ -147,7 +172,11 @@ async function fetchAll(loc) {
     try {
       wx = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lng}&hourly=${WX_VARS}&wind_speed_unit=kn&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`);
       break;
-    } catch (e) { if (days === 7) throw e; }
+    } catch (e) {
+      if (days !== 7 && !e.limit) continue;
+      wx = await fetchMet(loc).catch(() => { throw e; }); // المصدر الأول رفض أو تعطل: نستخدم الاحتياطي
+      track("wx-backup"); break;
+    }
   }
   return { marine, wx, snapped, ts: Date.now() };
 }
@@ -173,7 +202,9 @@ function build(raw, loc) {
     put(t, "sl", g("sea_level_height_msl")); put(t, "sst", g("sea_surface_temperature"));
     const c = g("ocean_current_velocity"); put(t, "cur", c == null ? null : c / 1.852); put(t, "cdir", g("ocean_current_direction"));
   });
-  const hours = [...map.values()].sort((a, b) => a.t - b.t);
+  let hours = [...map.values()].sort((a, b) => a.t - b.t);
+  // الاحتياطي أقصر من بيانات الموج: نوقف عند آخر يوم كامل فيه ريح، عشان ما يطلع حكم بدون ريح
+  if (raw.wx.met) { const end = dayStart(W.time[W.time.length - 1] * 1000 + HOUR); hours = hours.filter(h => h.t < end); }
   hours.forEach((h, i) => {
     const p = hours[i - 1], n = hours[i + 1];
     h.rate = (p && n && p.sl != null && n.sl != null && h.sl != null) ? Math.abs(n.sl - p.sl) / 2 : null;
@@ -210,7 +241,7 @@ function build(raw, loc) {
     d.maxScore = Math.max(...hs.map(h => h.score));
     days.push(d);
   }
-  return { hours, tides, days, ts: raw.ts, snapped: raw.snapped };
+  return { hours, tides, days, ts: raw.ts, snapped: raw.snapped, met: !!raw.wx.met };
 }
 function scoreHour(h, a, maxRate) {
   let s = 3;
@@ -460,6 +491,7 @@ function renderDay() {
   const davg = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const lbl = D.i === 0 ? "الحين" : far ? "أقصى اليوم" : "الساعة 7 الصبح";
   let html = iosHint() + banBanner(S.loc.country);
+  if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ الطقس الحين من المصدر الاحتياطي (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>، <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>، بعد المعالجة). الهبّات تقديرية، والتوقعات لحد ${S.data.days.length} أيام.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}</div>
@@ -489,7 +521,7 @@ function renderDay() {
   const H = far ? { wind: dmax("wind"), gust: dmax("gust"), wave: dmax("wave"), swell: dmax("swell"), cur: davg("cur"), sst: davg("sst"), press: davg("press"), wdir: h.wdir, cdir: h.cdir } : h;
   html += `<div class="card fade"><h3>القراءات <span class="note">${far ? "قيم تقريبية لليوم" : lbl}</span><button class="unitbtn" onclick="toggleSpd()">${KMH() ? "كم/س ⇄ عقدة" : "عقدة ⇄ كم/س"}</button></h3><div class="grid">
     <div class="tile"><div class="k">💨 الريح</div><div class="v">${tileVal(SV(H.wind), SU())}</div><div class="d">${H.wdir != null ? arrow(H.wdir, true) + " من " + dirName(H.wdir) : ""}</div></div>
-    <div class="tile"><div class="k">🌬️ الهبّات</div><div class="v">${tileVal(SV(H.gust), SU())}</div><div class="d">${H.gust > 22 ? "قوية — انتبه" : ""}</div></div>
+    <div class="tile"><div class="k">🌬️ الهبّات</div><div class="v">${tileVal(SV(H.gust), SU())}</div><div class="d">${H.gust > 22 ? "قوية — انتبه" : S.data.met && H.gust != null ? "تقديرية" : ""}</div></div>
     <div class="tile"><div class="k">🌊 الموج</div><div class="v">${tileVal(H.wave, "م", 1)}</div><div class="d">${!far && h.waveper ? "كل " + Math.round(h.waveper) + " ثانية" : ""}</div></div>
     <div class="tile"><div class="k">〰️ السويل</div><div class="v">${tileVal(H.swell, "م", 1)}</div><div class="d">${!far && h.swelldir != null ? "من " + dirName(h.swelldir) : ""}</div></div>
     <div class="tile" style="grid-column:span 2;background:linear-gradient(135deg,#0f4a5c,#123a60)"><div class="k">🧭 التيار</div>
@@ -1183,7 +1215,7 @@ async function load() {
   S.loading = true; S.offline = false;
   if (cached) { try { S.data = build(cached, S.loc); } catch (e) {} }
   render();
-  if (cached && Date.now() - cached.ts < 2 * HOUR) { S.loading = false; applySea(); return; }
+  if (cached && Date.now() - cached.ts < (cached.wx && cached.wx.met ? 3 : 2) * HOUR) { S.loading = false; applySea(); return; }
   try {
     const raw = await fetchAll(S.loc);
     store.set(key, raw); S.data = build(raw, S.loc);
