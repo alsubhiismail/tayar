@@ -1122,7 +1122,7 @@ function searchBox(id, onPick, ph, getMap) {
           const m = getMap && getMap(), bb = m && m.getBounds && m.getBounds().pad(2); const out = await geoSearch(q, bb ? [bb.getWest(), bb.getNorth(), bb.getEast(), bb.getSouth()].map(v => v.toFixed(2)).join(",") : "");
           if (!out.length) { res.innerHTML = `<p class="note">ما لقينا شي. جرّب اسم ثاني، أو اكتب الإحداثيات مثل 23.85, 57.95</p>`; return; }
           if (out.length === 1 && parseCoords(q)) { res.innerHTML = ""; return onPick(out[0]); }
-          res.innerHTML = out.map((o, i) => `<button data-i="${i}"><span>${esc(o.name)}</span><span class="note">${o.lat}, ${o.lng}</span></button>`).join("");
+          res.innerHTML = out.map((o, i) => `<button data-i="${i}"><span>${esc(o.name)}</span><span class="note" dir="ltr">${o.lat}, ${o.lng}</span></button>`).join("");
           res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { res.innerHTML = ""; onPick(out[+b.dataset.i]); });
         } catch (e) { res.innerHTML = `<p class="note">البحث يحتاج إنترنت. تقدر تكتب الإحداثيات مباشرة.</p>`; }
       };
