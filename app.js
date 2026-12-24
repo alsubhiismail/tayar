@@ -237,6 +237,7 @@ function build(raw, loc) {
     hs.forEach(h => h.score = scoreHour(h, astro, maxRate));
     const dayTides = tides.filter(x => x.t >= t0 && x.t < t0 + DAY);
     const d = { i, t0, hours: hs, astro, tides: dayTides, tier: tierOf(i) };
+    if (i === 0) d.all = hours;
     d.verdict = verdictOf(d, loc);
     d.best = bestWindows(hs);
     d.maxScore = Math.max(...hs.map(h => h.score));
@@ -277,7 +278,11 @@ function seasonalNote(loc, t) {
 }
 function verdictOf(d, loc) {
   const day = d.hours.filter(h => { const hh = new Date(h.t).getHours(); return hh >= 5 && hh <= 19; });
-  const hs = day.length ? day : d.hours;
+  // اليوم: الحكم من الساعة الحالية وقدام (لين 7 المساء، أو 8 ساعات قدام إذا قرب الليل)، مب من الصبح اللي راح
+  const nowT = Math.floor(Date.now() / HOUR) * HOUR, endT = Math.max(d.t0 + 19 * HOUR, nowT + 8 * HOUR);
+  const next = d.i === 0 && d.all && new Date(nowT).getHours() >= 5 ? d.all.filter(h => h.t >= nowT && h.t <= endT) : [];
+  const live = next.length >= 3, hs = live ? next : day.length ? day : d.hours;
+  const span = live ? `من الحين لين ${fmtH(hs[hs.length - 1].t)}` : "";
   const mx = k => { const v = hs.map(h => h[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
   const wind = mx("wind"), gust = mx("gust"), wave = mx("wave");
   const note = seasonalNote(loc, d.t0);
@@ -299,17 +304,21 @@ function verdictOf(d, loc) {
     return { level, ans: "البحر " + trend, why: `أقصى ريح متوقعة ${fw(wind)} ${SU()}${wave != null ? ` وموج حوالي ${r1(wave)} م` : ""}. هذي قراءة عامة للتخطيط وممكن تتغير.`, note, trend: true };
   }
   let ansOverride = null;
-  if (level === "g") why = `البحر هادي طول النهار — الريح ما تتعدى ${fw(wind)} ${SU()}${wave != null ? ` والموج ${r1(wave)} م` : ""}.`;
+  if (level === "g") why = `البحر هادي ${live ? span : "طول النهار"} — الريح ما تتعدى ${fw(wind)} ${SU()}${wave != null ? ` والموج ${r1(wave)} م` : ""}.`;
   else {
     const firstBad = hs.find(h => !ok(h));
-    const morningOk = hs.filter(h => new Date(h.t).getHours() < 11).every(ok);
+    const goodH = live ? Math.round((firstBad.t - nowT) / HOUR) : 0;
+    const morningOk = !live && hs.filter(h => new Date(h.t).getHours() < 11).every(ok);
     const later = hs.filter(h => h.t >= firstBad.t);
     const w2 = later.reduce((a, h) => ((h.wind || 0) / 12 + (h.wave || 0) > (a.wind || 0) / 12 + (a.wave || 0) ? h : a), later[0]);
     const f2 = (w2.wave || 0) / 1.0 > (w2.wind || 0) / 12 ? `الموج يرتفع لـ ${r1(w2.wave)} م` : `الريح تقوى من ${dirName(w2.wdir)} لـ ${fw(w2.wind)} ${SU()} وهبّات ${fw(w2.gust)}`;
     if (morningOk && new Date(firstBad.t).getHours() >= 9) {
       why = `الصبح زين، وبعدها ${f2} من الساعة ${fmtH(firstBad.t)} — ارجع قبلها.`;
       ansOverride = "اطلع الصبح بس ⚠️"; level = "y";
-    } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
+    } else if (goodH >= 4) {
+      why = `زين الحين، وبعدها ${f2} من الساعة ${fmtH(firstBad.t)} — خلك راجع قبلها.`;
+      ansOverride = `ارجع قبل ${fmtH(firstBad.t)} ⚠️`; level = "y";
+    } else why = `${factor}. ${level === "r" ? `الطلعة بالقارب الصغير مخاطرة ${live ? "الحين" : "اليوم"}.` : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
   // ناقص موج أو ريح: ما نعطي «اطلع»، لأن واحد منهم لحاله ما يكفي
   if (wave == null || wind == null) {
@@ -343,7 +352,7 @@ function verdictOf(d, loc) {
     }
     if (landTop) why += ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.`;
   }
-  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch };
+  return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch, span };
 }
 // الكاستنج من الشاطئ: الريح بالنسبة للي واقف على الساحل، والموج الواصل للشاطئ، والوقت حول المد العالي (ساعتين قبله وبعده)
 const angDiff = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
@@ -501,7 +510,7 @@ function renderDay() {
   if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ الطقس الحين من المصدر الاحتياطي (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>، <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>، بعد المعالجة). الهبّات تقديرية، والتوقعات لحد ${S.data.days.length} أيام.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
-    <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}</div>
+    <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}${V.span ? `<br><b style="font-size:13px">⏱️ ${V.span}</b>` : ""}</div>
     <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ بالقارب من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ إنزال القارب من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر.</div>` : ""}</div>`;
   if (!far) {
@@ -1363,6 +1372,7 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { if
 render();
 if (!store.get("onboarded", false)) showOnboarding();
 load();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.loc && !S.loading && S.data && Date.now() - (S.seen || 0) > 10 * 60e3) { S.seen = Date.now(); load(); } });
 setInterval(() => { if (S.loc && document.visibilityState === "visible") load(); }, 30 * 60e3);
 window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
