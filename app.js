@@ -168,13 +168,14 @@ async function fetchAll(loc) {
     if (i >= 0) { marine = arr[i]; snapped = cands[i]; }
   }
   let wx = null;
+  const cp = snapped ? await Promise.race([coastPoint(loc.lat, loc.lng), new Promise(r => setTimeout(r, 4000, null))]) : null, wl = cp || loc; // ريح الساحل مب ريح البيت
   for (const days of [16, 14, 10, 7]) {
     try {
-      wx = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lng}&hourly=${WX_VARS}&wind_speed_unit=kn&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`);
+      wx = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${wl.lat}&longitude=${wl.lng}&hourly=${WX_VARS}&wind_speed_unit=kn&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`);
       break;
     } catch (e) {
       if (days !== 7 && !e.limit) continue;
-      wx = await fetchMet(loc).catch(() => { throw e; }); // المصدر الأول رفض أو تعطل: نستخدم الاحتياطي
+      wx = await fetchMet(wl).catch(() => { throw e; }); // المصدر الأول رفض أو تعطل: نستخدم الاحتياطي
       track("wx-backup"); break;
     }
   }
@@ -805,11 +806,31 @@ function seaward(lat, lng) {
   })().catch(() => null);
   return SEA[k];
 }
+// اللي موقعه في البر (البيت مثلاً): أقرب ساحل له لحد 30 كم، عشان اتجاه البحر والريح يكونون من الساحل نفسه
+const COASTPT = {};
+function coastPoint(lat, lng) {
+  const k = lat.toFixed(3) + "_" + lng.toFixed(3);
+  if (!(k in COASTPT)) COASTPT[k] = (async () => {
+    if (!DIN(lat, lng)) return null;
+    const T = await dTiles(Math.floor(lat - 0.3), Math.floor(lat + 0.3), Math.floor(lng - 0.33), Math.floor(lng + 0.33)), Z = dSampler(T);
+    if (Z(lat, lng) < 0) return null; // النقطة نفسها في البحر
+    for (let km = 1; km <= 30; km++) for (let b = 0; b < 360; b += 10) {
+      const r = b * Math.PI / 180, at = d => [lat + d * Math.cos(r) / 111.32, lng + d * Math.sin(r) / (111.32 * Math.cos(lat * Math.PI / 180))];
+      const p = at(km), q = at(km + 2);
+      if (!(Z(p[0], p[1]) <= -1) || !(Z(q[0], q[1]) <= -2)) continue;
+      const s = await seaward(p[0], p[1]);
+      if (s != null && COAST[p[0].toFixed(3) + "_" + p[1].toFixed(3)]) return { lat: +p[0].toFixed(3), lng: +p[1].toFixed(3), sea: s, km };
+    }
+    return null;
+  })().catch(() => { delete COASTPT[k]; return null; });
+  return COASTPT[k];
+}
 async function applySea() {
   const loc = S.loc; if (!loc || !S.data) return;
-  const b = await seaward(loc.lat, loc.lng);
+  let b = await seaward(loc.lat, loc.lng), c = !!COAST[loc.lat.toFixed(3) + "_" + loc.lng.toFixed(3)];
+  if (b == null) { const p = await coastPoint(loc.lat, loc.lng); if (p) { b = p.sea; c = true; } }
   if (b == null || S.loc !== loc || !S.data) return;
-  loc.sea = b; loc.coast = !!COAST[loc.lat.toFixed(3) + "_" + loc.lng.toFixed(3)]; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
+  loc.sea = b; loc.coast = c; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
 }
 async function fetchGrid(p1, p2, W, H, id) {
   try { return await localGrid(p1, p2, W, H); } catch (e) { if (id !== dReq) return null; }
