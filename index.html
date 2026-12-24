@@ -59,6 +59,7 @@ nav.tabs button.on{color:var(--teal)}
 .verdict .q{font-size:13px;opacity:.85}
 .verdict .ans{font-size:30px;font-weight:800;margin:4px 0 6px}
 .verdict .why{font-size:15px;line-height:1.6}
+.castv{font-size:14px;font-weight:700;padding:4px 10px;border-radius:10px;color:#fff}.castv.g{background:#0f6b45}.castv.y{background:#8a640a}.castv.r{background:#a01428}
 .verdict .launch{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 8px}.verdict .launch span{flex:1 1 140px;font-size:14px;padding:7px 10px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.12)}.verdict .launch span.r{background:rgba(160,20,40,.55)}.verdict .launch span.g{background:rgba(15,107,69,.5)}.verdict .launch span.y{background:rgba(150,110,10,.5)}
 .verdict .tier{position:absolute;top:14px;left:14px;font-size:11px;padding:4px 9px;border-radius:20px;background:rgba(0,0,0,.3)}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -116,7 +117,8 @@ nav.tabs button.on{color:var(--teal)}
 .cty button{flex:none;padding:9px 13px;border-radius:20px;background:var(--card);border:1px solid var(--line);font-size:14px;white-space:nowrap}
 .cty button.on{background:var(--teal);color:#032a28;font-weight:800;border-color:var(--teal)}
 .reg{font-size:13px;color:var(--mute);margin:10px 4px 6px}
-#map{height:55vh;border-radius:16px;margin-bottom:10px}
+#map{height:50vh;border-radius:16px;margin-bottom:10px}
+.srch{display:flex;gap:8px;margin-bottom:8px}.srch input{flex:1;min-width:0;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit}.srch .btn{width:auto;padding:0 16px;margin:0}
 .toast{position:fixed;bottom:calc(86px + var(--safe-b));left:50%;transform:translateX(-50%);background:#123a60;border:1px solid var(--teal);padding:10px 16px;border-radius:14px;z-index:200;font-size:14px;max-width:90vw;text-align:center}
 .loading{text-align:center;padding:40px 10px;color:var(--mute)}
 .spin{width:38px;height:38px;border:4px solid rgba(25,211,197,.2);border-top-color:var(--teal);border-radius:50%;margin:0 auto 12px;animation:sp 1s linear infinite}
@@ -202,9 +204,9 @@ nav.tabs button.on{color:var(--teal)}
 <div id="onboard" class="ob hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script src="spots.js?v=9x"></script>
+<script src="spots.js?v=18.0"></script>
 <script src="seasons.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
-<script src="app.js?v=16.7"></script>
+<script src="app.js?v=18.0"></script>
 </body>
 </html>

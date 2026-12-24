@@ -113,6 +113,7 @@ async function getJSON(url, tries = 2) {
       const r = await fetch(url, { signal: ac.signal });
       clearTimeout(to);
       if (r.status === 400) throw Object.assign(new Error("bad request"), { fatal: true });
+      if (r.status === 429) throw Object.assign(new Error("limit"), { fatal: true, limit: true });
       if (!r.ok) throw new Error("HTTP " + r.status);
       return await r.json();
     } catch (e) {
@@ -125,10 +126,34 @@ async function getJSON(url, tries = 2) {
 async function fetchMarine(lats, lngs) {
   for (const days of [16, 10, 8, 7]) {
     const u = `https://marine-api.open-meteo.com/v1/marine?latitude=${lats.join(",")}&longitude=${lngs.join(",")}&hourly=${MARINE_VARS}&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`;
-    try { const j = await getJSON(u); return Array.isArray(j) ? j : [j]; } catch (e) { if (days === 7) throw e; }
+    try { const j = await getJSON(u); return Array.isArray(j) ? j : [j]; } catch (e) { if (days === 7 || e.limit) throw e; }
   }
 }
 const hasWaves = m => m && m.hourly && (m.hourly.wave_height || []).some(v => v != null);
+// المصدر الاحتياطي للطقس: هيئة الأرصاد النرويجية MET Norway (CC BY 4.0). يستخدم فقط لما يرفض المصدر الأول
+// ما يعطي الهبّات ولا الرؤية لمنطقتنا، وبعد أول يومين ونص يعطي قراءة كل 6 ساعات فنحسب اللي بينها
+const MET_WMO = [["thunder", 95], ["fog", 45], ["heavyrainshowers", 82], ["lightrainshowers", 80], ["rainshowers", 81], ["heavyrain", 65], ["lightrain", 61], ["rain", 63], ["heavys", 75], ["snow", 73], ["sleet", 67], ["partlycloudy", 2], ["fair", 1], ["clearsky", 0], ["cloudy", 3]];
+const metCode = c => { const m = c && MET_WMO.find(x => c.includes(x[0])); return m ? m[1] : null; };
+async function fetchMet(loc) {
+  const j = await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+loc.lat).toFixed(3)}&lon=${(+loc.lng).toFixed(3)}`, 1);
+  const T = j.properties.timeseries.map(x => {
+    const d = x.data.instant.details, n = x.data.next_1_hours || x.data.next_6_hours || x.data.next_12_hours, kn = d.wind_speed * 1.943844, a = d.wind_from_direction * PI / 180;
+    return { t: Date.parse(x.time) / 1000, kn, u: Math.sin(a), v: Math.cos(a), p: d.air_pressure_at_sea_level, T: d.air_temperature, f: d.apparent_air_temperature, c: d.cloud_area_fraction, h: d.relative_humidity, w: metCode(n && n.summary && n.summary.symbol_code) };
+  }).filter(x => isFinite(x.kn));
+  if (T.length < 24) throw new Error("met short");
+  const H = { time: [], weather_code: [], visibility: [], relative_humidity_2m: [], apparent_temperature: [], temperature_2m: [], wind_speed_10m: [], wind_direction_10m: [], wind_gusts_10m: [], pressure_msl: [], cloud_cover: [], precipitation_probability: [] };
+  let i = 0;
+  for (let t = T[0].t; t <= T[T.length - 1].t; t += 3600) {
+    while (i < T.length - 2 && T[i + 1].t <= t) i++;
+    const A = T[i], B = T[i + 1], k = clamp((t - A.t) / (B.t - A.t), 0, 1), L = q => A[q] == null ? null : B[q] == null ? A[q] : A[q] + (B[q] - A[q]) * k;
+    const kn = L("kn");
+    H.time.push(t); H.weather_code.push(A.w); H.visibility.push(null); H.relative_humidity_2m.push(L("h")); H.apparent_temperature.push(L("f")); H.temperature_2m.push(L("T"));
+    H.wind_speed_10m.push(kn); H.wind_direction_10m.push((Math.atan2(L("u"), L("v")) * 180 / PI + 360) % 360);
+    H.wind_gusts_10m.push(kn * 1.6); // تقدير متحفظ لأن المصدر ما يعطي الهبّات
+    H.pressure_msl.push(L("p")); H.cloud_cover.push(L("c")); H.precipitation_probability.push(null);
+  }
+  return { hourly: H, met: true };
+}
 async function fetchAll(loc) {
   let marine = (await fetchMarine([loc.lat], [loc.lng]))[0];
   let snapped = null;
@@ -147,7 +172,11 @@ async function fetchAll(loc) {
     try {
       wx = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lng}&hourly=${WX_VARS}&wind_speed_unit=kn&timeformat=unixtime&timezone=auto&forecast_days=${days}&past_days=1`);
       break;
-    } catch (e) { if (days === 7) throw e; }
+    } catch (e) {
+      if (days !== 7 && !e.limit) continue;
+      wx = await fetchMet(loc).catch(() => { throw e; }); // المصدر الأول رفض أو تعطل: نستخدم الاحتياطي
+      track("wx-backup"); break;
+    }
   }
   return { marine, wx, snapped, ts: Date.now() };
 }
@@ -173,7 +202,9 @@ function build(raw, loc) {
     put(t, "sl", g("sea_level_height_msl")); put(t, "sst", g("sea_surface_temperature"));
     const c = g("ocean_current_velocity"); put(t, "cur", c == null ? null : c / 1.852); put(t, "cdir", g("ocean_current_direction"));
   });
-  const hours = [...map.values()].sort((a, b) => a.t - b.t);
+  let hours = [...map.values()].sort((a, b) => a.t - b.t);
+  // الاحتياطي أقصر من بيانات الموج: نوقف عند آخر يوم كامل فيه ريح، عشان ما يطلع حكم بدون ريح
+  if (raw.wx.met) { const end = dayStart(W.time[W.time.length - 1] * 1000 + HOUR); hours = hours.filter(h => h.t < end); }
   hours.forEach((h, i) => {
     const p = hours[i - 1], n = hours[i + 1];
     h.rate = (p && n && p.sl != null && n.sl != null && h.sl != null) ? Math.abs(n.sl - p.sl) / 2 : null;
@@ -210,7 +241,7 @@ function build(raw, loc) {
     d.maxScore = Math.max(...hs.map(h => h.score));
     days.push(d);
   }
-  return { hours, tides, days, ts: raw.ts, snapped: raw.snapped };
+  return { hours, tides, days, ts: raw.ts, snapped: raw.snapped, met: !!raw.wx.met };
 }
 function scoreHour(h, a, maxRate) {
   let s = 3;
@@ -235,10 +266,12 @@ function seasonalNote(loc, t) {
   const m = new Date(t).getMonth() + 1, reg = regionOf(loc);
   if (loc.country === "OM" && ["ظفار", "الوسطى", "جنوب الشرقية"].includes(reg) && m >= 6 && m <= 8)
     return "موسم الخريف: بحر العرب مفتوح وأمواجه عالية، وأغلب الصيادين يوقفون الطلعات بالقوارب الصغيرة.";
-  if (["OM", "AE", "QA", "BH", "KW"].includes(loc.country) && (m >= 11 || m <= 3) && reg !== "ظفار" && reg !== "الوسطى")
+  if ((["OM", "AE", "QA", "BH", "KW", "IQ", "IR"].includes(loc.country) || (loc.country === "SA" && reg === "الخليج العربي")) && (m >= 11 || m <= 3) && reg !== "ظفار" && reg !== "الوسطى")
     return "موسم رياح الشمال: تابع الهبّات، الشمال يقوم فجأة ويرفع البحر بسرعة.";
-  if (loc.country === "SA" && reg === "البحر الأحمر")
+  if (["SA", "EG", "YE"].includes(loc.country) && reg === "البحر الأحمر")
     return "البحر الأحمر: المد فيه ضعيف، فالتيار والريح هم الأهم في قرارك.";
+  if (reg === "البحر المتوسط" || ["DZ", "TN"].includes(loc.country))
+    return "البحر المتوسط: المد فيه بالسنتيمترات، فالريح والموج هم الأهم في قرارك.";
   return "";
 }
 function verdictOf(d, loc) {
@@ -277,10 +310,16 @@ function verdictOf(d, loc) {
       ansOverride = "اطلع الصبح بس ⚠️"; level = "y";
     } else why = `${factor}. ${level === "r" ? "الطلعة بالقارب الصغير مخاطرة اليوم." : "اطلع بحذر وخلك قريب من الساحل."}`;
   }
+  // ناقص موج أو ريح: ما نعطي «اطلع»، لأن واحد منهم لحاله ما يكفي
+  if (wave == null || wind == null) {
+    if (level === "g") { level = "y"; why = wave == null ? `الريح هادية (لحد ${fw(wind)} ${SU()}).` : `الموج هادي (لحد ${r1(wave)} م).`; }
+    ansOverride = null;
+    why += wave == null ? " بس ما عندنا بيانات موج لهالمكان، فشوف البحر بعينك قبل ما تطلع." : " بس ما عندنا بيانات ريح لهالوقت، فشوف حكم باكر أو جرّب بعد شوي.";
+  }
   let ans = ansOverride || { g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" }[level];
   // المرفأ ولا الشاطئ: الموج الداخل على الساحل مباشرة يكبر عند الشاطئ، فإنزال القارب من الشاطئ يصير خطر حتى لو البحر نفسه هادي
   let launch = null;
-  if (loc && loc.sea != null) {
+  if (loc && loc.sea != null && wave != null && wind != null) {
     const on = hs.filter(h => h.wave != null && h.wavedir != null && Math.abs(((h.wavedir - loc.sea) % 360 + 540) % 360 - 180) <= 50);
     const top = on.length ? on.reduce((a, h) => h.wave > a.wave ? h : a, on[0]) : null;
     let bl = !top ? "g" : top.wave >= 0.5 ? "r" : top.wave >= 0.3 ? "y" : "g";
@@ -304,6 +343,45 @@ function verdictOf(d, loc) {
     if (landTop) why += ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.`;
   }
   return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch };
+}
+// الكاستنج من الشاطئ: الريح بالنسبة للي واقف على الساحل، والموج الواصل للشاطئ، والوقت حول المد العالي (ساعتين قبله وبعده)
+const angDiff = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+function castHour(h, sea) {
+  if (h.wind == null || h.wdir == null || h.wave == null) return null;
+  const a = angDiff(h.wdir, sea), side = a <= 50 ? "head" : a >= 130 ? "tail" : "cross";
+  const [g, y] = { head: [10, 15], cross: [12, 18], tail: [15, 20] }[side];
+  const w = h.wavedir != null && angDiff(h.wavedir, sea) > 90 ? h.wave * 0.5 : h.wave;
+  const wy = h.waveper != null && h.waveper >= 9 ? 0.8 : 1.0; // السويل الطويل يوصل أبعد على الشاطئ
+  let l = "g";
+  if (h.wind > g || w >= 0.5 || (h.gust || 0) > 20) l = "y";
+  if (h.wind > y || w >= wy || (h.gust || 0) > 25 || (h.code != null && h.code >= 95)) l = "r";
+  return { l, side, w };
+}
+function castOf(D, loc, tides) {
+  if (loc.sea == null || !loc.coast) return null;
+  const from = D.i === 0 ? Date.now() - HOUR : D.t0;
+  const hs = D.hours.filter(h => h.t > from).map(h => ({ h, c: castHour(h, loc.sea) })).filter(x => x.c);
+  if (!hs.length) return null;
+  const his = tides.filter(t => t.hi);
+  hs.forEach(x => { x.hi = his.find(t => Math.abs(t.t - x.h.t) <= 2 * HOUR); x.s = x.h.score + (x.hi ? 1.5 : 0); });
+  const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
+  const level = gs.length >= hs.length * 0.6 ? "g" : pool.length ? "y" : "r";
+  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
+  const wins = [], ok = new Set(pool.map(x => x.h.t));
+  [...pool].sort((a, b) => b.s - a.s).forEach(x => {
+    if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
+    let a = x.h.t, b = x.h.t + HOUR;
+    if (ok.has(a - HOUR)) a -= HOUR;
+    if (ok.has(b)) b += HOUR;
+    wins.push({ from: a, to: b, hi: x.hi });
+  });
+  const ref = pool.length ? [...pool].sort((a, b) => b.s - a.s)[0] : hs.reduce((a, x) => x.h.wind / 15 + x.c.w > a.h.wind / 15 + a.c.w ? x : a, hs[0]);
+  const H = ref.h, sd = H.wind < 8 ? "خفيفة، ما تأثر على الرمية" : { head: "في وجهك، تقصّر الرمية", cross: "من جنبك، تسحب الخيط", tail: "من وراك، تساعد الرمية" }[ref.c.side];
+  const wmax = Math.max(...hs.map(x => x.c.w));
+  let warn = "";
+  if (hs.some(x => x.h.code != null && x.h.code >= 95)) warn = "عواصف رعدية متوقعة: لا ترفع قصبة والبرق قريب.";
+  else if (wmax >= 0.5) warn = "الموج يوصل الشاطئ بقوة، فابتعد عن الصخور وحافة الكورنيش ولا تعطي ظهرك للبحر.";
+  return { level, ans, wins: wins.sort((a, b) => a.from - b.from), t: H.t, wind: H.wind, wdir: H.wdir, sd, wave: H.wave, warn };
 }
 function bestWindows(hs) {
   const top = hs.filter(h => h.score >= 7);
@@ -419,10 +497,11 @@ function renderDay() {
   const davg = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const lbl = D.i === 0 ? "الحين" : far ? "أقصى اليوم" : "الساعة 7 الصبح";
   let html = iosHint() + banBanner(S.loc.country);
+  if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ الطقس الحين من المصدر الاحتياطي (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>، <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>، بعد المعالجة). الهبّات تقديرية، والتوقعات لحد ${S.data.days.length} أيام.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}</div>
-    <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
+    <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ بالقارب من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ إنزال القارب من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر.</div>` : ""}</div>`;
   if (!far) {
     html += `<div class="card fade"><h3>مؤشر نشاط الأسماك <span class="note">${lbl}</span></h3><div class="gauge">
@@ -430,6 +509,12 @@ function renderDay() {
       <div><div class="note" style="margin-bottom:4px">أفضل أوقات ${D.i === 0 ? "اليوم" : "هذا اليوم"}:</div>
       ${D.best.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)} • ${b.max}</span>`).join("")}</div></div></div>`;
   }
+  const C = far ? null : castOf(D, S.loc, S.data.tides);
+  if (C) html += `<div class="card fade" id="castCard"><h3>🎣 الكاستنج من الشاطئ <span class="castv ${C.level}">${C.ans}</span></h3>
+    ${C.wins.length ? `<div class="note" style="margin-bottom:4px">أنسب الأوقات:</div>${C.wins.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)}${b.hi ? " • حول المد العالي" : ""}</span>`).join("")}` : ""}
+    <div class="row"><span>💨 الريح الساعة ${fmtH(C.t)}</span><span>${SR(C.wind)} ${SU()} <span class="m">${C.sd}</span></span></div>
+    <div class="row"><span>🌊 الموج</span><span>${r1(C.wave)} م</span></div>
+    ${C.warn ? `<div style="margin-top:8px;font-size:14px;line-height:1.6">⚠️ ${C.warn}</div>` : ""}</div>`;
   const tmax = dmax("temp"), tmin = (() => { const v = D.hours.map(x => x.temp).filter(x => x != null); return v.length ? Math.min(...v) : null; })();
   const dayCode = (() => { const v = D.hours.filter(x => { const hh = new Date(x.t).getHours(); return hh >= 8 && hh <= 17; }).map(x => x.code).filter(x => x != null); return v.length ? Math.max(...v.filter(c => c < 95).concat(v.some(c => c >= 95) ? [95] : [])) : null; })();
   const W0 = far ? wxInfo(dayCode, D.t0 + 12 * HOUR) : wxInfo(h.code, h.t), rainMax = dmax("rain");
@@ -442,7 +527,7 @@ function renderDay() {
   const H = far ? { wind: dmax("wind"), gust: dmax("gust"), wave: dmax("wave"), swell: dmax("swell"), cur: davg("cur"), sst: davg("sst"), press: davg("press"), wdir: h.wdir, cdir: h.cdir } : h;
   html += `<div class="card fade"><h3>القراءات <span class="note">${far ? "قيم تقريبية لليوم" : lbl}</span><button class="unitbtn" onclick="toggleSpd()">${KMH() ? "كم/س ⇄ عقدة" : "عقدة ⇄ كم/س"}</button></h3><div class="grid">
     <div class="tile"><div class="k">💨 الريح</div><div class="v">${tileVal(SV(H.wind), SU())}</div><div class="d">${H.wdir != null ? arrow(H.wdir, true) + " من " + dirName(H.wdir) : ""}</div></div>
-    <div class="tile"><div class="k">🌬️ الهبّات</div><div class="v">${tileVal(SV(H.gust), SU())}</div><div class="d">${H.gust > 22 ? "قوية — انتبه" : ""}</div></div>
+    <div class="tile"><div class="k">🌬️ الهبّات</div><div class="v">${tileVal(SV(H.gust), SU())}</div><div class="d">${H.gust > 22 ? "قوية — انتبه" : S.data.met && H.gust != null ? "تقديرية" : ""}</div></div>
     <div class="tile"><div class="k">🌊 الموج</div><div class="v">${tileVal(H.wave, "م", 1)}</div><div class="d">${!far && h.waveper ? "كل " + Math.round(h.waveper) + " ثانية" : ""}</div></div>
     <div class="tile"><div class="k">〰️ السويل</div><div class="v">${tileVal(H.swell, "م", 1)}</div><div class="d">${!far && h.swelldir != null ? "من " + dirName(h.swelldir) : ""}</div></div>
     <div class="tile" style="grid-column:span 2;background:linear-gradient(135deg,#0f4a5c,#123a60)"><div class="k">🧭 التيار</div>
@@ -454,8 +539,9 @@ function renderDay() {
   if (!far) {
     html += `<div class="card fade"><h3>المد والجزر والتيار <span class="note">${D.tides.length ? "" : "غير متوفر"}</span></h3>${chartSVG(D)}
       <div class="legend"><span style="--c:var(--teal)">مستوى البحر</span><span style="--c:var(--sand)">سرعة التيار</span></div>
-      ${D.tides.map(x => `<div class="row"><span>${x.hi ? "⬆️ مد عالي" : "⬇️ جزر"}</span><span>${fmtT(x.t)} <span class="m">(${x.v >= 0 ? "+" : ""}${x.v.toFixed(2)} م)</span></span></div>`).join("")}
-      ${D.i === 0 && nextT.length ? `<p class="note" style="margin:8px 0 0">التالي: ${nextT[0].hi ? "مد عالي" : "جزر"} الساعة ${fmtT(nextT[0].t)}</p>` : ""}</div>`;
+      ${D.tides.map(x => `<div class="row"><span>${x.hi ? "⬆️ مد عالي" : "⬇️ جزر"}</span><span>${fmtT(x.t)} <span class="m">(${x.v >= 0 ? "+" : ""}${x.v.toFixed(2)} م عن المتوسط)</span></span></div>`).join("")}
+      ${D.i === 0 && nextT.length ? `<p class="note" style="margin:8px 0 0"><b style="color:var(--teal)">${nextT[0].hi ? "⬆️ الماي يطلع الحين (مد)" : "⬇️ الماي ينزل الحين (جزر)"}</b> — ${nextT[0].hi ? "أعلى مد" : "أوطى جزر"} الساعة ${fmtT(nextT[0].t)}</p>` : ""}
+      <p class="note" style="margin:6px 0 0">الرقم = ارتفاع البحر عن مستواه المتوسط: الموجب مد والسالب جزر. وأحسن الصيد في نص المد ونص الجزر لما الماي يتحرك.</p></div>`;
     html += `<div class="card fade"><h3>ساعة بساعة</h3><div class="hours" id="hours">${D.hours.map(x => {
       const isNow = D.i === 0 && Date.now() >= x.t && Date.now() < x.t + HOUR;
       return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span>${wxInfo(x.code, x.t).i} ${x.temp != null ? Math.round(x.temp) + "°" : ""}</span><br><span class="note">${x.wind != null ? SR(x.wind) + (KMH() ? "كم" : "kn") : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "م" : ""}</span></div>`;
@@ -615,12 +701,18 @@ function renderDepth() {
     <div class="dpanel dtop"><div class="drow"><b style="white-space:nowrap">🎣 عمق الصيد</b><span id="dlab" style="color:var(--sand);font-weight:800;white-space:nowrap">${rng[0]}–${rng[1]} م</span></div>
       <div class="drow"><span class="note">من</span><input type="range" id="dmin" min="5" max="400" step="5" value="${rng[0]}"><span class="note">إلى</span><input type="range" id="dmax" min="10" max="600" step="5" value="${rng[1]}"></div>
       <div class="dlegend"><span><i style="background:#2fc4a3"></i>عمق صيدك</span><span><i style="background:#ff7a00"></i>حدوده</span><span><i style="background:linear-gradient(90deg,#cdeeff,#55a4e4,#183f74)"></i>ضحل ← عميق</span><span id="dstat"></span></div></div>
+    <button class="dfab" id="dsr" style="bottom:calc(206px + var(--safe-b));background:#fff;color:#05182b;font-size:20px">🔍</button>
     <button class="dfab" id="dwp" style="bottom:calc(146px + var(--safe-b));background:#f4d58d">⭐</button>
     <button class="dfab" id="dme" style="bottom:calc(86px + var(--safe-b))">📍</button>
     <div class="dpanel dbot hidden" id="dinfo"></div>`;
   $("#dmin").oninput = $("#dmax").oninput = e => {
     let a = +$("#dmin").value, b = +$("#dmax").value; if (a >= b) { if (e.target.id === "dmin") { a = b - 5; $("#dmin").value = a; } else { b = a + 5; $("#dmax").value = b; } }
     store.set("dRange", [a, b]); $("#dlab").textContent = `${a}–${b} م`; paintDepth();
+  };
+  $("#dsr").onclick = () => {
+    const sb = searchBox("dq", o => { closeSheet(); track("coords-go"); DM.setView([o.lat, o.lng], Math.max(DM.getZoom(), 11)); depthAt(o.lat, o.lng); }, null, () => DM);
+    openSheet(`<h2>🔍 روح لمكان</h2>${sb.html}<p class="note">تقبل كل الصيغ من جهاز الجي بي اس أو السونار، مثل:<br><bdi dir="ltr">23.8512, 57.9534</bdi><br><bdi dir="ltr">23°51.07'N 57°57.20'E</bdi><br><bdi dir="ltr">23°51'04"N 57°57'12"E</bdi></p>`);
+    sb.bind(); setTimeout(() => $("#dq") && $("#dq").focus(), 300);
   };
   $("#dme").onclick = () => {
     if (!navigator.geolocation) return toast("الجهاز ما يدعم تحديد الموقع");
@@ -651,21 +743,22 @@ function dLoader(msg, retry) {
   el.innerHTML = `<div class="spin" style="${retry ? "display:none" : ""}"></div><div>${msg}</div>${retry ? `<button class="btn" id="dretry" style="margin-top:10px;width:auto;padding:10px 18px">حاول مرة ثانية</button>` : ""}`;
   if (retry) $("#dretry").onclick = () => { dLoader(null); loadDepthGrid(); };
 }
+const DBASE = /\/t24\//.test(location.pathname) ? "../d/" : "d/";
 // ---------- بيانات الأعماق المحلية (GEBCO / SRTM15+ — مربعات 1° محفوظة مع التطبيق) ----------
 const DT = {}; let DIDX = null;
-function dIndex() { if (!DIDX) DIDX = fetch("d/index.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(x => new Set(x)).catch(() => { DIDX = null; return null; }); return DIDX; }
+function dIndex() { if (!DIDX) DIDX = fetch(DBASE + "index.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(x => new Set(x)).catch(() => { DIDX = null; return null; }); return DIDX; }
 function dTile(la, lo) {
   const k = la + "_" + lo;
   if (!(k in DT)) DT[k] = (async () => {
     const idx = await dIndex(); if (!idx) throw new Error("noidx");
     if (!idx.has(k)) return null; // يابسة بالكامل
-    const r = await fetch("d/" + k + ".bin.gz"); if (!r.ok) throw new Error(r.status);
+    const r = await fetch(DBASE + k + ".bin.gz"); if (!r.ok) throw new Error(r.status);
     const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     return new Int16Array(buf);
   })().catch(e => { delete DT[k]; throw e; });
   return DT[k];
 }
-const DIN = (la, lo) => la >= 12 && la <= 29 && lo >= 32 && lo <= 61;
+const DIN = (la, lo) => la >= 12 && la < 30 && lo >= 32 && lo < 62;
 function dSampler(T) {
   const px = (i, j) => { const la = 89 - Math.floor(i / 240), lo = Math.floor(j / 240) - 180, t = T[la + "_" + lo]; if (t === undefined) return NaN; if (t === null) return 50; return t[(i % 240) * 240 + (j % 240)]; };
   return (lat, lng) => {
@@ -695,17 +788,18 @@ async function localDepth(lat, lng) {
   const z = dSampler(T)(lat, lng); if (isNaN(z)) throw new Error("nan"); return -z;
 }
 // اتجاه البحر من الساحل (من خريطة الأعماق): نقيس العمق حول النقطة على بعد 4 كم في 24 اتجاه، والأعمق يحدد وين البحر
-const SEA = {};
+const SEA = {}, COAST = {}; // COAST: فيه بر على بعد 4 إلى 8 كم
 function seaward(lat, lng) {
   const k = lat.toFixed(3) + "_" + lng.toFixed(3);
   if (!(k in SEA)) SEA[k] = (async () => {
     if (!DIN(lat, lng)) return null;
-    const T = await dTiles(Math.floor(lat - 0.05), Math.floor(lat + 0.05), Math.floor(lng - 0.05), Math.floor(lng + 0.05));
-    const Z = dSampler(T); let sx = 0, sy = 0;
+    const T = await dTiles(Math.floor(lat - 0.1), Math.floor(lat + 0.1), Math.floor(lng - 0.1), Math.floor(lng + 0.1));
+    const Z = dSampler(T); let sx = 0, sy = 0, land = 0;
     for (let b = 0; b < 360; b += 15) {
       const r = b * Math.PI / 180, la = lat + 4000 * Math.cos(r) / 111320, lo = lng + 4000 * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180));
-      const d = -Z(la, lo); if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
+      const d = -Z(la, lo); if (d <= 0 || Z(2 * la - lat, 2 * lo - lng) >= 0) land++; if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
     }
+    COAST[k] = land >= 2;
     if (Math.hypot(sx, sy) < 20) return null;
     return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
   })().catch(() => null);
@@ -715,7 +809,7 @@ async function applySea() {
   const loc = S.loc; if (!loc || !S.data) return;
   const b = await seaward(loc.lat, loc.lng);
   if (b == null || S.loc !== loc || !S.data) return;
-  loc.sea = b; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
+  loc.sea = b; loc.coast = !!COAST[loc.lat.toFixed(3) + "_" + loc.lng.toFixed(3)]; S.data.days.forEach(d => { d.verdict = verdictOf(d, loc); }); render();
 }
 async function fetchGrid(p1, p2, W, H, id) {
   try { return await localGrid(p1, p2, W, H); } catch (e) { if (id !== dReq) return null; }
@@ -828,7 +922,7 @@ function paintDepth() {
 async function depthAt(lat, lng) {
   if (dMarker) DM.removeLayer(dMarker);
   dMarker = L.circleMarker([lat, lng], { radius: 9, color: "#f4d58d", weight: 3, fillColor: "#05182b", fillOpacity: .9 }).addTo(DM);
-  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); $("#dwp").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
+  const box = $("#dinfo"); box.classList.remove("hidden"); $("#dme").classList.add("hidden"); $("#dwp").classList.add("hidden"); $("#dsr").classList.add("hidden"); box.innerHTML = `<div class="note">نقيس العمق…</div>`;
   let z = null;
   try { z = await localDepth(lat, lng); } catch (e) { z = null; }
   if (z == null) try {
@@ -846,8 +940,9 @@ async function depthAt(lat, lng) {
     ${land ? "" : `<div style="font-size:14px;margin-top:2px">${noZ ? "قياس العمق متوقف مؤقتاً — الملاحة والحفظ شغالين" : depthClass(dd)}</div>`}
     ${land ? "" : `<button class="btn" id="dnav" style="margin-top:8px;background:linear-gradient(135deg,#ff9a3c,#ff7a00);color:#fff">🧭 خذني لهالنقطة</button>
       <div class="dbtns">${noZ ? "" : `<button class="btn ghost" id="dj">🎣 الجيج لـ ${dd} م</button>`}<button class="btn ghost" id="dsave">⭐ احفظ</button><button class="btn ghost" id="df">🌊 البحر</button></div>`}
-    <div class="note" style="margin-top:6px;font-size:11px">${lat.toFixed(4)}, ${lng.toFixed(4)} • تقريبي من GEBCO — للصيد وما يصلح للملاحة</div>`;
-  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
+    <div class="note" style="margin-top:6px;font-size:11px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><bdi dir="ltr" style="user-select:all;-webkit-user-select:all">${lat.toFixed(5)}, ${lng.toFixed(5)}</bdi><button class="unitbtn" id="dcp" style="margin:0">📋 انسخ الإحداثيات</button><span>تقريبي من GEBCO — للصيد وما يصلح للملاحة</span></div>`;
+  if ($("#dcp")) $("#dcp").onclick = () => copyCoords(lat, lng);
+  $("#dx").onclick = () => { box.classList.add("hidden"); $("#dme").classList.remove("hidden"); $("#dwp").classList.remove("hidden"); $("#dsr").classList.remove("hidden"); if (dMarker) DM.removeLayer(dMarker); };
   if (!land) {
     if (!noZ) $("#dj").onclick = () => { store.set("depth", dd); store.set("depthFromMap", true); if (!S.loc || !S.data) { setLocFromPoint(lat, lng, "jig"); } else setTab("jig"); };
     $("#df").onclick = () => setLocFromPoint(lat, lng, "today");
@@ -959,6 +1054,89 @@ function stopNav() {
 }
 
 // ---------- اختيار الموقع ----------
+function dmm(v, pos, neg) { const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60; return `${d}°${m.toFixed(3).padStart(6, "0")}'${v >= 0 ? pos : neg}`; }
+function copyCoords(lat, lng) {
+  const txt = `${lat.toFixed(5)}, ${lng.toFixed(5)}\n${dmm(lat, "N", "S")} ${dmm(lng, "E", "W")}`;
+  const done = () => { toast("انسخت الإحداثيات"); track("coords-copy"); };
+  const fb = () => { const t = document.createElement("textarea"); t.value = txt; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;opacity:0"; document.body.appendChild(t); t.select(); t.setSelectionRange(0, 99999); try { document.execCommand("copy"); done(); } catch (e) { toast(txt); } t.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fb); else fb();
+}
+// ---------- إدخال الإحداثيات والبحث بالاسم ----------
+function parseCoords(s) {
+  if (!s) return null;
+  let t = s.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٫]/g, ".").replace(/[،]/g, ",").replace(/[ºˆ]/g, "°").replace(/[’′]/g, "'").replace(/[”″]/g, '"').trim().toUpperCase();
+  t = t.replace(/شمال|ش\b/g, "N").replace(/جنوب|ج\b/g, "S").replace(/شرق/g, "E").replace(/غرب/g, "W");
+  if (!/[°'"NSEW:]/.test(t)) {
+    const n = (t.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+    const dm = (d, m = 0, s = 0) => (d < 0 ? -1 : 1) * (Math.abs(d) + m / 60 + s / 3600);
+    let lat, lng;
+    if (n.length === 2) [lat, lng] = n;
+    else if (n.length === 4) { lat = dm(n[0], n[1]); lng = dm(n[2], n[3]); }
+    else if (n.length === 6) { lat = dm(n[0], n[1], n[2]); lng = dm(n[3], n[4], n[5]); }
+    else return null;
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return null;
+    return { lat: +lat.toFixed(5), lng: +lng.toFixed(5) };
+  }
+  const parts = t.match(/[NSEW]?\s*-?\d+(?:\.\d+)?(?:\s*[°:\s]\s*\d+(?:\.\d+)?)?(?:\s*['\s:]\s*\d+(?:\.\d+)?)?\s*["']*\s*[NSEW]?/g);
+  if (!parts) return null;
+  const vals = parts.map(x => x.trim()).filter(x => /\d/.test(x)).map(x => {
+    const hem = (x.match(/[NSEW]/) || [""])[0];
+    const nums = x.replace(/[NSEW]/g, "").match(/-?\d+(?:\.\d+)?/g).map(Number);
+    let v = Math.abs(nums[0]) + (nums[1] || 0) / 60 + (nums[2] || 0) / 3600;
+    if (nums[0] < 0 || hem === "S" || hem === "W") v = -v;
+    return { v, hem };
+  });
+  if (vals.length !== 2) return null;
+  let [x, y] = vals;
+  if ((x.hem === "E" || x.hem === "W") || (y.hem === "N" || y.hem === "S")) [x, y] = [y, x];
+  const lat = x.v, lng = y.v;
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return null;
+  return { lat: +lat.toFixed(5), lng: +lng.toFixed(5) };
+}
+// أسماء الأماكن في قائمة تيار أول، لأن أسماء بعضها على الخريطة العامة تختلف (مثل مصيرة)
+const normAr = t => t.replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/(^|\s)(جزيره|جزر|شاطئ|شاطي|ميناء|ولايه|مدينه|نيابه)\s+/g, " ").replace(/(^|\s)ال/g, "$1").replace(/\s+/g, " ").trim();
+function spotSearch(q) {
+  const n = normAr(q); if (n.length < 2) return [];
+  const out = [];
+  window.TAYAR_COUNTRIES.forEach(c => c.regions.forEach(r => r.spots.forEach(s => {
+    const m = normAr(s[0]), k = m === n ? 0 : m.startsWith(n) ? 1 : m.includes(n) || (m.length > 3 && n.includes(m)) ? 2 : 9;
+    if (k < 9) out.push({ k, lat: s[1], lng: s[2], name: `${s[0]}، ${c.name}` });
+  })));
+  return out.sort((a, b) => a.k - b.k).slice(0, 4);
+}
+async function geoSearch(q, vb) {
+  const c = parseCoords(q);
+  if (c) return [{ ...c, name: `${c.lat}, ${c.lng}` }];
+  const own = spotSearch(q);
+  try {
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 10000);
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ar${vb ? "&viewbox=" + vb : ""}&q=${encodeURIComponent(q)}`, { signal: ac.signal });
+  if (!r.ok) throw new Error(r.status);
+  const j = await r.json();
+  return own.concat(j.map(x => ({ lat: +(+x.lat).toFixed(4), lng: +(+x.lon).toFixed(4), name: x.display_name.split(",").slice(0, 3).join("،") })));
+  } catch (e) { if (own.length) return own; throw e; }
+}
+function searchBox(id, onPick, ph, getMap) {
+  return {
+    html: `<div class="srch"><input id="${id}" type="search" dir="auto" enterkeyhint="search" placeholder="${ph || "ابحث باسم المكان أو اكتب إحداثيات"}"><button class="btn" id="${id}Go">بحث</button></div><div id="${id}Res" class="list" style="margin-bottom:8px"></div>`,
+    bind() {
+      const inp = $("#" + id), res = $("#" + id + "Res");
+      const go = async () => {
+        const q = inp.value.trim(); if (!q) return;
+        res.innerHTML = `<p class="note">نبحث…</p>`; track("search");
+        try {
+          const m = getMap && getMap(), bb = m && m.getBounds && m.getBounds().pad(2); const out = await geoSearch(q, bb ? [bb.getWest(), bb.getNorth(), bb.getEast(), bb.getSouth()].map(v => v.toFixed(2)).join(",") : "");
+          if (!out.length) { res.innerHTML = `<p class="note">ما لقينا شي. جرّب اسم ثاني، أو اكتب الإحداثيات مثل 23.85, 57.95</p>`; return; }
+          if (out.length === 1 && parseCoords(q)) { res.innerHTML = ""; return onPick(out[0]); }
+          res.innerHTML = out.map((o, i) => `<button data-i="${i}"><span>${esc(o.name)}</span><span class="note" dir="ltr">${o.lat}, ${o.lng}</span></button>`).join("");
+          res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { res.innerHTML = ""; onPick(out[+b.dataset.i]); });
+        } catch (e) { res.innerHTML = `<p class="note">البحث يحتاج إنترنت. تقدر تكتب الإحداثيات مباشرة.</p>`; }
+      };
+      $("#" + id + "Go").onclick = go;
+      inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    }
+  };
+}
 function nearestCountry(lat, lng) {
   let best = null, bd = 1e9;
   window.TAYAR_COUNTRIES.forEach(c => c.regions.forEach(r => r.spots.forEach(s => {
@@ -1014,17 +1192,20 @@ function openLocSheet() {
 function openMap() {
   if (!window.L) return toast("الخريطة تحتاج إنترنت");
   const c = window.TAYAR_COUNTRIES.find(x => x.code === sheetCountry) || window.TAYAR_COUNTRIES[0];
-  openSheet(`<h2>اضغط على البحر</h2><div id="map"></div><p class="note" id="mapInfo">اضغط على أي نقطة في البحر لاختيارها.</p><button class="btn hidden" id="mapOk">اعتمد هذي النقطة</button>`, openLocSheet);
+  const sb = searchBox("mq", o => { map.setView([o.lat, o.lng], parseCoords($("#mq").value) ? 11 : 10); pickAt(L.latLng(o.lat, o.lng)); }, null, () => map);
+  openSheet(`<h2>اختر من الخريطة</h2>${sb.html}<div id="map"></div><p class="note" id="mapInfo">ابحث باسم المكان، أو اكتب الإحداثيات، أو اضغط على أي نقطة في البحر.</p><button class="btn hidden" id="mapOk">اعتمد هذي النقطة</button>`, openLocSheet);
   const map = L.map("map", { zoomControl: true }).setView(S.loc ? [S.loc.lat, S.loc.lng] : c.center, S.loc ? 9 : c.zoom);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 14, attribution: "© OpenStreetMap" }).addTo(map);
   let mk = null, pick = null;
-  map.on("click", e => {
-    pick = { lat: +e.latlng.lat.toFixed(3), lng: +e.latlng.lng.toFixed(3) };
-    if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng).addTo(map);
+  const pickAt = ll => {
+    pick = { lat: +ll.lat.toFixed(3), lng: +ll.lng.toFixed(3) };
+    if (mk) mk.setLatLng(ll); else mk = L.marker(ll).addTo(map);
     const n = nearestCountry(pick.lat, pick.lng);
     $("#mapInfo").textContent = `النقطة: ${pick.lat}, ${pick.lng}${n ? " — قرب " + n.near : ""}`;
     $("#mapOk").classList.remove("hidden");
-  });
+  };
+  map.on("click", e => pickAt(e.latlng));
+  sb.bind();
   $("#mapOk").onclick = () => {
     const n = nearestCountry(pick.lat, pick.lng);
     setLoc({ name: n ? "قرب " + n.near : "نقطة مختارة", sub: `${pick.lat}, ${pick.lng}`, lat: pick.lat, lng: pick.lng, country: n ? n.country : "OM", region: n ? n.region : "" });
@@ -1054,7 +1235,7 @@ async function load() {
   S.loading = true; S.offline = false;
   if (cached) { try { S.data = build(cached, S.loc); } catch (e) {} }
   render();
-  if (cached && Date.now() - cached.ts < 2 * HOUR) { S.loading = false; applySea(); return; }
+  if (cached && Date.now() - cached.ts < (cached.wx && cached.wx.met ? 3 : 2) * HOUR) { S.loading = false; applySea(); return; }
   try {
     const raw = await fetchAll(S.loc);
     store.set(key, raw); S.data = build(raw, S.loc);
@@ -1112,7 +1293,7 @@ $("#btnShare").onclick = shareCard;
 
 // ---------- الشرح أول مرة ----------
 const SLIDES = [
-  { art: "🌊", t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لكل سواحل عُمان والخليج، في شاشة وحدة وبلهجتنا.", after: `<p style="margin-top:16px;font-size:15px">من <b style="color:#f4d58d">إسماعيل الصبحي</b> <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#19d3c5;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` },
+  { art: "🌊", t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لسواحل عُمان والخليج والوطن العربي، في شاشة وحدة وبلهجتنا.", after: `<p style="margin-top:16px;font-size:15px">من <b style="color:#f4d58d">إسماعيل الصبحي</b> <a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" style="color:#19d3c5;font-weight:800"><bdi dir="ltr">@alsubhi_ismail</bdi></a></p>` },
   { art: "📍", t: "اختر موقعك", p: "اضغط على اسم الموقع فوق، واختر:", steps: "• <b>📍 موقعي</b> — موقعك الحالي بالـ GPS<br>• <b>🗺️ الخريطة</b> — اضغط على أي نقطة في البحر<br>• أو اختر الدولة ثم المنطقة<br>• اضغط <b>☆</b> بجانب الاسم عشان تحفظ الموقع في <b>المفضلة ⭐</b> وتلقاه بسرعة كل مرة" },
   { art: "✅", t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:", steps: "• <b style='color:#2ecc71'>أخضر</b> اطلع • <b style='color:#f5c542'>أصفر</b> اطلع بحذر • <b style='color:#ff4d5e'>أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الطقس والحرارة، الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة" },
   { art: "📅", t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:", steps: "• <b style='color:#2ecc71'>توقعات قريبة</b> — أول 3 أيام<br>• <b style='color:#f5c542'>متوسطة المدى</b> — اليوم 4 و5<br>• <b style='color:#ff8c42'>بعيدة المدى</b> — 6 إلى 10<br>• <b style='color:#8a9bb0'>مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ" },
@@ -1166,6 +1347,6 @@ window.TAYAR_TEST = { build, astroDay, jigCalc, seasonStatus, S, render };
 })();
 // نطلب من المتصفح يحفظ بيانات التطبيق (النقاط المحفوظة) بشكل دائم وما يمسحها لما تمتلي الذاكرة
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !/\/t24\//.test(location.pathname)) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 try{if(window.navigator.standalone||matchMedia("(display-mode: standalone)").matches)track("open-installed");}catch(e){}
