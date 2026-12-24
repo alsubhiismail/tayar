@@ -804,14 +804,19 @@ function seaward(lat, lng) {
   if (!(k in SEA)) SEA[k] = (async () => {
     if (!DIN(lat, lng)) return null;
     const T = await dTiles(Math.floor(lat - 0.1), Math.floor(lat + 0.1), Math.floor(lng - 0.1), Math.floor(lng + 0.1));
-    const Z = dSampler(T); let sx = 0, sy = 0, land = 0;
-    for (let b = 0; b < 360; b += 15) {
-      const r = b * Math.PI / 180, la = lat + 4000 * Math.cos(r) / 111320, lo = lng + 4000 * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180));
-      const d = -Z(la, lo); if (d <= 0 || Z(2 * la - lat, 2 * lo - lng) >= 0) land++; if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
+    const Z = dSampler(T);
+    // 4 كم أول، وإذا الماي ضحل حول النقطة وما بان الاتجاه (مصيرة، الخبر، البحرين) نوسع لـ 8 كم
+    for (const R of [4000, 8000]) {
+      if (R === 8000 && !(Z(lat, lng) < 0)) break;
+      let sx = 0, sy = 0, land = 0;
+      for (let b = 0; b < 360; b += 15) {
+        const r = b * Math.PI / 180, la = lat + R * Math.cos(r) / 111320, lo = lng + R * Math.sin(r) / (111320 * Math.cos(lat * Math.PI / 180));
+        const d = -Z(la, lo); if (d <= 0 || (R === 4000 && Z(2 * la - lat, 2 * lo - lng) >= 0)) land++; if (d > 0) { sx += d * Math.sin(r); sy += d * Math.cos(r); }
+      }
+      COAST[k] = COAST[k] || land >= 2;
+      if (Math.hypot(sx, sy) >= 20) return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
     }
-    COAST[k] = land >= 2;
-    if (Math.hypot(sx, sy) < 20) return null;
-    return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
+    return null;
   })().catch(() => null);
   return SEA[k];
 }
