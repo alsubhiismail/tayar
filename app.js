@@ -1287,6 +1287,8 @@ async function shareCard() {
   track("share");
   if (!S.data || !S.loc) return toast("اختر موقع أول");
   const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), V = D.verdict;
+  // اللي توصله الصورة ما يعرف وين «موقعي الحالي»، فنكتب أقرب مكان معروف
+  const place = S.loc.name === "موقعي الحالي" && S.loc.sub ? S.loc.sub.split(" • ")[0] : S.loc.name;
   const cv = document.createElement("canvas"); cv.width = 1080;
   const x = cv.getContext("2d"), F = (w, s) => `${w} ${s}px Tajawal, sans-serif`;
   await (document.fonts ? Promise.all([500, 700, 800].map(w => document.fonts.load(F(w, 32), "تيار"))).catch(() => {}) : Promise.resolve());
@@ -1298,7 +1300,7 @@ async function shareCard() {
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0f4a73"); g.addColorStop(1, "#04121f"); x.fillStyle = g; x.fillRect(0, 0, 1080, H);
   x.textAlign = "right"; x.fillStyle = "#eaf4ff";
   x.font = F(800, 64); x.fillText("تيار", 1000, 120); x.font = F(500, 32); x.fillStyle = "#8fb0cf"; x.fillText("حالة البحر للصياد", 1000, 168);
-  x.font = F(700, 46); x.fillStyle = "#eaf4ff"; x.fillText("📍 " + S.loc.name, 1000, 270);
+  x.font = F(700, 46); x.fillStyle = "#eaf4ff"; x.fillText("📍 " + place, 1000, 270);
   x.font = F(500, 34); x.fillStyle = "#8fb0cf"; x.fillText(`${fmtDay(D.t0)} ${fmtDate(D.t0)}${V.span ? " • " + V.span : ""}`, 1000, 322);
   const col = { g: "#0f6b45", y: "#7a5c0c", r: "#7d1626", x: "#2c3e55" }[V.level];
   x.fillStyle = col; roundRect(x, 80, 370, 920, 230 + dy, 36); x.fill();
@@ -1321,7 +1323,7 @@ async function shareCard() {
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
   const file = new File([blob], "tayar.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], text: `حالة البحر في ${S.loc.name} — من تطبيق تيار 🌊` }); } catch (e) {}
+    try { await navigator.share({ files: [file], text: `حالة البحر ${place.startsWith("قرب ") ? place : "في " + place} — من تطبيق تيار 🌊` }); } catch (e) {}
   } else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "tayar.png"; a.click(); }
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
