@@ -1180,7 +1180,8 @@ function nearestCountry(lat, lng) {
   return best;
 }
 function setLoc(loc) {
-  track("loc-"+(loc&&loc.name||"custom"));
+  const known = loc && (loc.name === "موقعي الحالي" || window.TAYAR_COUNTRIES.some(c => c.regions.some(g => g.spots.some(s => s[0] === loc.name))));
+  track("loc-" + (known ? loc.name : "custom"));
   S.loc = loc; store.set("loc", loc); S.data = null; S.dayIdx = 0; closeSheet(); load();
 }
 function useGPS() {
@@ -1286,19 +1287,24 @@ async function shareCard() {
   track("share");
   if (!S.data || !S.loc) return toast("اختر موقع أول");
   const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), V = D.verdict;
-  const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
-  const x = cv.getContext("2d"); x.direction = "rtl";
-  await (document.fonts ? document.fonts.ready : Promise.resolve());
-  const g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, "#0f4a73"); g.addColorStop(1, "#04121f"); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
-  const F = (w, s) => `${w} ${s}px Tajawal, sans-serif`;
+  const cv = document.createElement("canvas"); cv.width = 1080;
+  const x = cv.getContext("2d"), F = (w, s) => `${w} ${s}px Tajawal, sans-serif`;
+  await (document.fonts ? Promise.all([500, 700, 800].map(w => document.fonts.load(F(w, 32), "تيار"))).catch(() => {}) : Promise.resolve());
+  // مربع الحكم يكبر على قد الكلام، والباقي ينزل تحته
+  const ans = V.ans.replace(" (مبدئي)", ""); let ansPx = 70;
+  x.font = F(800, ansPx); while (ansPx > 40 && x.measureText(ans).width > 840) x.font = F(800, --ansPx);
+  x.font = F(500, 32); const why = wrapLines(x, V.why, 840), dy = Math.max(0, (why.length - 2) * 44 + 6), H = 1350 + dy;
+  cv.height = H; x.direction = "rtl";
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0f4a73"); g.addColorStop(1, "#04121f"); x.fillStyle = g; x.fillRect(0, 0, 1080, H);
   x.textAlign = "right"; x.fillStyle = "#eaf4ff";
   x.font = F(800, 64); x.fillText("تيار", 1000, 120); x.font = F(500, 32); x.fillStyle = "#8fb0cf"; x.fillText("حالة البحر للصياد", 1000, 168);
   x.font = F(700, 46); x.fillStyle = "#eaf4ff"; x.fillText("📍 " + S.loc.name, 1000, 270);
-  x.font = F(500, 34); x.fillStyle = "#8fb0cf"; x.fillText(`${fmtDay(D.t0)} ${fmtDate(D.t0)}`, 1000, 322);
+  x.font = F(500, 34); x.fillStyle = "#8fb0cf"; x.fillText(`${fmtDay(D.t0)} ${fmtDate(D.t0)}${V.span ? " • " + V.span : ""}`, 1000, 322);
   const col = { g: "#0f6b45", y: "#7a5c0c", r: "#7d1626", x: "#2c3e55" }[V.level];
-  x.fillStyle = col; roundRect(x, 80, 370, 920, 230, 36); x.fill();
-  x.fillStyle = "#fff"; x.font = F(800, 70); x.fillText(V.ans.replace(" (مبدئي)", ""), 1000, 470);
-  x.font = F(500, 32); wrap(x, V.why, 1000, 530, 860, 44);
+  x.fillStyle = col; roundRect(x, 80, 370, 920, 230 + dy, 36); x.fill();
+  x.fillStyle = "#fff"; x.font = F(800, ansPx); x.fillText(ans, 960, 465);
+  x.font = F(500, 32); why.forEach((l, i) => x.fillText(l, 960, 526 + i * 44));
+  x.save(); x.translate(0, dy);
   const tiles = [["💨 الريح", h.wind != null ? SR(h.wind) + " " + SU() : "-"], ["🌊 الموج", h.wave != null ? r1(h.wave) + " م" : "-"], ["🧭 التيار", h.cur != null ? SC(h.cur) + " " + SU() : "-"], [(wxInfo(h.code, h.t).i || "🌡️") + " الجو", h.temp != null ? Math.round(h.temp) + "°" + (h.sst != null ? " • ماء " + Math.round(h.sst) + "°" : "") : "-"]];
   tiles.forEach((t, i) => {
     const cx = 1000 - (i % 2) * 460, cy = 650 + Math.floor(i / 2) * 170;
@@ -1311,7 +1317,7 @@ async function shareCard() {
   x.fillText(D.best.map(b => `${fmtT(b.from)}–${fmtT(b.to)}`).join("   •   "), 1000, 1115);
   const tt = D.tides.slice(0, 4).map(t => `${t.hi ? "مد" : "جزر"} ${fmtT(t.t)}`).join("  •  ");
   if (tt) { x.fillStyle = "#8fb0cf"; x.font = F(500, 30); x.fillText("🌊 " + tt, 1000, 1170); }
-  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.fillText("إسماعيل الصبحي", 600, 1312); x.direction = "ltr"; x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.fillText("@alsubhi_ismail", 345, 1312); x.direction = "rtl";
+  x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("تيار — حالة البحر والتيار ونشاط الأسماك", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.fillText("إسماعيل الصبحي", 600, 1312); x.direction = "ltr"; x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.fillText("@alsubhi_ismail", 345, 1312); x.direction = "rtl"; x.restore();
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
   const file = new File([blob], "tayar.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1319,10 +1325,11 @@ async function shareCard() {
   } else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "tayar.png"; a.click(); }
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
-function wrap(x, text, X, Y, maxW, lh) {
-  const words = String(text).split(" "); let line = "", y = Y;
-  for (const w of words) { const t = line ? line + " " + w : w; if (x.measureText(t).width > maxW && line) { x.fillText(line, X, y); line = w; y += lh; } else line = t; }
-  if (line) x.fillText(line, X, y);
+function wrapLines(x, text, maxW) {
+  const out = []; let line = "";
+  for (const w of String(text).split(" ")) { const t = line ? line + " " + w : w; if (line && x.measureText(t).width > maxW) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line);
+  return out;
 }
 $("#btnShare").onclick = shareCard;
 
