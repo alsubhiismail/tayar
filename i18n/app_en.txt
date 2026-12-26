@@ -41,7 +41,7 @@ ans: "البحر " + trend ⇒ ans: "Sea " + trend
 ` ${sw}، فانتبه عند إنزال القارب من الشاطئ ورجوعه.` ⇒ ` Note: ${sw}. Take care when launching from the beach and when coming back in.`
 ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.` ⇒ ` ⚠️ The wind blows from land to sea (${SR(landTop.wind)} ${SU()} at ${fmtH(landTop.t)}): the beach looks calm, but it pushes small boats and kayaks out to sea and makes it hard to return.`
 ans + " (مبدئي)" ⇒ ans + " (early view)"
-level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️" ⇒ level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length ? "Good at certain times ⚠️" : "Caution ⚠️"
+level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length && !st.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️" ⇒ level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length && !st.length ? "Good at certain times ⚠️" : "Caution ⚠️"
 H.wind < 8 ? "خفيفة، ما تأثر على الرمية" : { head: "في وجهك، تقصّر الرمية", cross: "من جنبك، تسحب الخيط", tail: "من وراك، تساعد الرمية" } ⇒ H.wind < 8 ? "light, no effect on your cast" : { head: "in your face, shortens the cast", cross: "from the side, pulls the line", tail: "from behind, helps the cast" }
 "عواصف رعدية متوقعة: لا ترفع قصبة والبرق قريب." ⇒ "Thunderstorms expected: never hold up a rod when lightning is near."
 "الموج يوصل الشاطئ بقوة، فابتعد عن الصخور وحافة الكورنيش ولا تعطي ظهرك للبحر." ⇒ "Waves hit the shore hard. Stay away from rocks and the edge of the seawall, and never turn your back to the sea."

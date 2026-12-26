@@ -385,7 +385,7 @@ function castOf(D, loc, tides) {
   hs.forEach(x => { if (st.some(z => Math.abs(z.h.t - x.h.t) <= 2 * HOUR)) x.c.l = "r"; });
   const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
   const level = gs.length >= hs.length * 0.6 && !st.length ? "g" : pool.length ? "y" : "r";
-  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length && !st.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
+  const ans = level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length && !st.length ? "Good at certain times ⚠️" : "Caution ⚠️";
   const wins = [], ok = new Set(pool.map(x => x.h.t));
   [...pool].sort((a, b) => b.s - a.s).forEach(x => {
     if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
