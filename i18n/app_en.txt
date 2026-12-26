@@ -1,0 +1,339 @@
+const LOC = "ar-OM-u-nu-latn"; ⇒ const LOC = "en-US", N = window.TAYAR_N;
+KMH() ? "كم/س" : "عقدة" ⇒ KMH() ? "km/h" : "kn"
+toast("الوحدة: " + SU()) ⇒ toast("Unit: " + SU())
+["الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي", "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي"] ⇒ ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+["محاق", "🌑"], ["هلال متزايد", "🌒"], ["تربيع أول", "🌓"], ["أحدب متزايد", "🌔"], ["بدر", "🌕"], ["أحدب متناقص", "🌖"], ["تربيع أخير", "🌗"], ["هلال متناقص", "🌘"] ⇒ ["New moon", "🌑"], ["Waxing crescent", "🌒"], ["First quarter", "🌓"], ["Waxing gibbous", "🌔"], ["Full moon", "🌕"], ["Waning gibbous", "🌖"], ["Last quarter", "🌗"], ["Waning crescent", "🌘"]
+(i === 0 || i === 4) ? "قوي" : (i === 2 || i === 6) ? "ضعيف" : "متوسط" ⇒ (i === 0 || i === 4) ? "strong" : (i === 2 || i === 6) ? "weak" : "medium"
+label: "توقعات قريبة" ⇒ label: "Near forecast"
+label: "توقعات متوسطة المدى" ⇒ label: "Medium range"
+label: "توقعات بعيدة المدى" ⇒ label: "Long range"
+label: "مؤشرات عامة" ⇒ label: "General outlook"
+"موسم الخريف: بحر العرب مفتوح وأمواجه عالية، وأغلب الصيادين يوقفون الطلعات بالقوارب الصغيرة." ⇒ "Khareef (monsoon) season: the Arabian Sea is open and its waves are high. Most fishermen stop going out in small boats."
+"موسم رياح الشمال: تابع الهبّات، الشمال يقوم فجأة ويرفع البحر بسرعة." ⇒ "Shamal wind season: watch the gusts. The shamal can start suddenly and raise the sea quickly."
+"البحر الأحمر: المد فيه ضعيف، فالتيار والريح هم الأهم في قرارك." ⇒ "Red Sea: the tide is weak here, so current and wind matter most in your decision."
+"المد هنا بالسنتيمترات، والريح والموج هم الأهم. وانتبه: تيار البسفور والدردنيل أقوى بوايد من الأرقام اللي هنا، فلا تعتمد عليها داخل المضيق." ⇒ "The tide here is only centimetres; wind and waves matter most. Warning: the current in the Bosphorus and Dardanelles is much stronger than the numbers shown here, so do not rely on them inside the straits."
+reg + ": المد فيه بالسنتيمترات، فالريح والموج هم الأهم في قرارك." ⇒ N(reg) + ": the tide is only centimetres here, so wind and waves matter most in your decision."
+"البحر المتوسط: المد فيه بالسنتيمترات، فالريح والموج هم الأهم في قرارك." ⇒ "Mediterranean: the tide is only centimetres here, so wind and waves matter most in your decision."
+`من الحين لين ${fmtH(hs[hs.length - 1].t)}` ⇒ `From now until ${fmtH(hs[hs.length - 1].t)}`
+"لا تطلع ⛔ (مبدئي)" : "لا تطلع ⛔" ⇒ "Don't go out ⛔ (early view)" : "Don't go out ⛔"
+`عواصف رعدية متوقعة الساعة ${fmtH(storm.t)} — البرق في البحر خطر، أجّل الطلعة.` ⇒ `Thunderstorms expected at ${fmtH(storm.t)} — lightning at sea is dangerous. Postpone your trip.`
+` 🌫️ الرؤية ضعيفة جداً الساعة ${fmtH(fog.t)} (ضباب أو غبار) — انتبه للملاحة.` ⇒ ` 🌫️ Very poor visibility at ${fmtH(fog.t)} (fog or dust) — take care when navigating.`
+"لا توجد بيانات" ⇒ "No data"
+`الموج يوصل ${r1(worst.wave)} م` : `ريح من ${dirName(worst.wdir)} ${fw(worst.wind)} ${SU()} وهبّات ${fw(worst.gust)}` ⇒ `Waves reach ${r1(worst.wave)} m` : `Wind from the ${dirName(worst.wdir)} ${fw(worst.wind)} ${SU()}, gusts ${fw(worst.gust)}`
+level === "g" ? "يميل للهدوء" : level === "y" ? "متوسط ومتقلب" : "يميل للاضطراب" ⇒ level === "g" ? "likely calm" : level === "y" ? "moderate, changeable" : "likely rough"
+ans: "البحر " + trend ⇒ ans: "Sea " + trend
+`أقصى ريح متوقعة ${fw(wind)} ${SU()}${wave != null ? ` وموج حوالي ${r1(wave)} م` : ""}. هذي قراءة عامة للتخطيط وممكن تتغير.` ⇒ `Highest expected wind ${fw(wind)} ${SU()}${wave != null ? `, waves around ${r1(wave)} m` : ""}. This is a general outlook for planning and may change.`
+`البحر هادي ${live ? span : "طول النهار"} — الريح ما تتعدى ${fw(wind)} ${SU()}${wave != null ? ` والموج ${r1(wave)} م` : ""}.` ⇒ `Calm sea ${live ? span.replace("From", "from") : "all day"} — wind no more than ${fw(wind)} ${SU()}${wave != null ? `, waves up to ${r1(wave)} m` : ""}.`
+`الموج يرتفع لـ ${r1(w2.wave)} م` : `الريح تقوى من ${dirName(w2.wdir)} لـ ${fw(w2.wind)} ${SU()} وهبّات ${fw(w2.gust)}` ⇒ `waves rise to ${r1(w2.wave)} m` : `the ${dirName(w2.wdir)} wind rises to ${fw(w2.wind)} ${SU()} with gusts of ${fw(w2.gust)}`
+`الصبح زين، وبعدها ${f2} من الساعة ${fmtH(firstBad.t)} — ارجع قبلها.` ⇒ `Good in the morning, then ${f2} from ${fmtH(firstBad.t)} — be back before that.`
+"اطلع الصبح بس ⚠️" ⇒ "Morning only ⚠️"
+`زين الحين، وبعدها ${f2} من الساعة ${fmtH(firstBad.t)} — خلك راجع قبلها.` ⇒ `Good now, then ${f2} from ${fmtH(firstBad.t)} — be back before that.`
+`ارجع قبل ${fmtH(firstBad.t)} ⚠️` ⇒ `Be back before ${fmtH(firstBad.t)} ⚠️`
+`الطلعة بالقارب الصغير مخاطرة ${live ? "الحين" : "اليوم"}.` : "اطلع بحذر وخلك قريب من الساحل." ⇒ `Going out in a small boat is risky ${live ? "right now" : "today"}.` : "Go with caution and stay close to the coast."
+`الريح هادية (لحد ${fw(wind)} ${SU()}).` : `الموج هادي (لحد ${r1(wave)} م).` ⇒ `The wind is light (up to ${fw(wind)} ${SU()}).` : `The waves are low (up to ${r1(wave)} m).`
+" بس ما عندنا بيانات موج لهالمكان، فشوف البحر بعينك قبل ما تطلع." : " بس ما عندنا بيانات ريح لهالوقت، فشوف حكم باكر أو جرّب بعد شوي." ⇒ " But we have no wave data for this place, so look at the sea yourself before you go." : " But we have no wind data for this time, so check tomorrow's verdict or try again later."
+{ g: "اطلع ✅", y: "اطلع بحذر ⚠️", r: "لا تطلع ⛔" } ⇒ { g: "Good to go ✅", y: "Go with caution ⚠️", r: "Don't go out ⛔" }
+{ g: "اطلع ✅", y: "بحذر ⚠️", r: "لا تطلع ⛔" } ⇒ { g: "Good to go ✅", y: "Caution ⚠️", r: "Don't go ⛔" }
+`الموج داخل على الساحل مباشرة من ${dirName(top.wavedir)}، وعند الشاطئ يكبر: أعلى الموجات توصل حوالي ${r1(top.wave * 1.6)} م` ⇒ `waves come straight onto the coast from the ${dirName(top.wavedir)} and get bigger at the beach: the highest reach about ${r1(top.wave * 1.6)} m`
+"اطلع من المرفأ بس ⚓" : "من المرفأ بحذر، والشاطئ لا ⚠️" ⇒ "Go from the harbour only ⚓" : "Harbour with caution, no beach launch ⚠️"
+`البحر نفسه هادي، فالطلعة من المرفأ زينة. بس ${sw}، فإنزال القارب من الشاطئ خطر، والصيد من الشاطئ صعب.` : `${why} ومن الشاطئ لا تطلع: ${sw}.` ⇒ `The sea itself is calm, so going out from the harbour is fine. But ${sw}. Launching a boat from the beach is dangerous, and shore fishing is difficult.` : `${why} Do not launch from the beach: ${sw}.`
+"اطلع ✅ والشاطئ بحذر" ⇒ "Good to go ✅ beach: caution"
+` ${sw}، فانتبه عند إنزال القارب من الشاطئ ورجوعه.` ⇒ ` Note: ${sw}. Take care when launching from the beach and when coming back in.`
+` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.` ⇒ ` ⚠️ The wind blows from land to sea (${SR(landTop.wind)} ${SU()} at ${fmtH(landTop.t)}): the beach looks calm, but it pushes small boats and kayaks out to sea and makes it hard to return.`
+ans + " (مبدئي)" ⇒ ans + " (early view)"
+level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️" ⇒ level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length ? "Good at certain times ⚠️" : "Caution ⚠️"
+H.wind < 8 ? "خفيفة، ما تأثر على الرمية" : { head: "في وجهك، تقصّر الرمية", cross: "من جنبك، تسحب الخيط", tail: "من وراك، تساعد الرمية" } ⇒ H.wind < 8 ? "light, no effect on your cast" : { head: "in your face, shortens the cast", cross: "from the side, pulls the line", tail: "from behind, helps the cast" }
+"عواصف رعدية متوقعة: لا ترفع قصبة والبرق قريب." ⇒ "Thunderstorms expected: never hold up a rod when lightning is near."
+"الموج يوصل الشاطئ بقوة، فابتعد عن الصخور وحافة الكورنيش ولا تعطي ظهرك للبحر." ⇒ "Waves hit the shore hard. Stay away from rocks and the edge of the seawall, and never turn your back to the sea."
+d: "صافي" ⇒ d: "Clear"
+d: "غالباً صافي" ⇒ d: "Mostly clear"
+d: "غائم جزئياً" ⇒ d: "Partly cloudy"
+d: "غائم" ⇒ d: "Cloudy"
+d: "ضباب" ⇒ d: "Fog"
+d: "رذاذ" ⇒ d: "Drizzle"
+code >= 65 ? "مطر غزير" : "مطر" ⇒ code >= 65 ? "Heavy rain" : "Rain"
+d: "ثلج" ⇒ d: "Snow"
+d: "زخات مطر" ⇒ d: "Rain showers"
+d: "عواصف رعدية" ⇒ d: "Thunderstorms"
+v < 1000 ? "ضعيفة جداً" : v < 4000 ? "ضعيفة" : v < 10000 ? "متوسطة" : "ممتازة" ⇒ v < 1000 ? "very poor" : v < 4000 ? "poor" : v < 10000 ? "moderate" : "excellent"
+c < 0.2 ? "راكد تقريباً" : c < 0.5 ? "هادي" : c < 1.0 ? "متوسط" : c < 1.6 ? "قوي" : "قوي جداً" ⇒ c < 0.2 ? "almost still" : c < 0.5 ? "gentle" : c < 1.0 ? "moderate" : c < 1.6 ? "strong" : "very strong"
+L ? L.name : "اختر موقعك" ⇒ L ? N(L.name) : "Choose your location"
+L ? (L.sub || "") + (S.data && S.data.snapped ? " • أقرب نقطة بحرية" : "") : "اضغط لاختيار الموقع" ⇒ L ? N(L.sub || "") + (S.data && S.data.snapped ? " • nearest sea point" : "") : "Tap to choose a location"
+نجيب حالة البحر… ⇒ Getting sea conditions…
+ما قدرنا نجيب البيانات ⇒ We couldn't get the data
+تأكد من الإنترنت وحاول مرة ثانية. ⇒ Check your internet connection and try again.
+حاول مرة ثانية ⇒ Try again
+وين بتصيد؟ ⇒ Where are you fishing?
+اختر موقعك عشان نعطيك حالة البحر والتيار والمد وأفضل أوقات الصيد. ⇒ Choose your location to see the sea conditions, current, tide and best fishing times.
+📍 استخدم موقعي الحالي ⇒ 📍 Use my current location
+اختر من القائمة أو الخريطة ⇒ Choose from the list or map
+ثبّت <b>تيار</b> على شاشتك: اضغط زر المشاركة <b>⬆️</b> في سفاري ثم <b>«إضافة إلى الشاشة الرئيسية»</b>. ⇒ Add <b>Tayyar</b> to your screen: tap the share button <b>⬆️</b> in Safari, then <b>“Add to Home Screen”</b>.
+⛔ <b>حظر ${esc(s.fish)} ساري الآن</b> — ينتهي بعد ${st.daysLeft} يوم (${fmtDate(st.en)}). ⇒ ⛔ <b>${esc(s.fish)}: ban in force now</b> — ends in ${st.daysLeft} days (${fmtDate(st.en)}).
+⏳ باقي <b>${st.daysTo} يوم</b> على حظر ${esc(s.fish)} (يبدأ ${fmtDate(st.st)}). ⇒ ⏳ <b>${st.daysTo} days</b> until the ban on ${esc(s.fish)} (starts ${fmtDate(st.st)}).
+✅ موسم ${esc(s.fish)} مفتوح — باقي ${st.daysLeft} يوم. ⇒ ✅ ${esc(s.fish)} season is open — ${st.daysLeft} days left.
+D.i === 0 ? "اليوم" : D.i === 1 ? "باكر" : fmtDay(D.t0) ⇒ D.i === 0 ? "Today" : D.i === 1 ? "Tomorrow" : fmtDay(D.t0)
+D.i === 0 ? "الحين" : far ? "أقصى اليوم" : "الساعة 7 الصبح" ⇒ D.i === 0 ? "Now" : far ? "Day maximum" : "At 7 AM"
+ℹ️ الطقس الحين من المصدر الاحتياطي (<a ⇒ ℹ️ Weather is now from the backup source (<a
+MET Norway</a>، <a ⇒ MET Norway</a>, <a
+CC BY 4.0</a>، بعد المعالجة). الهبّات تقديرية، والتوقعات لحد ${S.data.days.length} أيام. ⇒ CC BY 4.0</a>, processed). Gusts are estimated, and the forecast covers up to ${S.data.days.length} days.
+→ رجوع لليوم ⇒ ← Back to today
+far ? "الاتجاه العام" : "أطلع ولا لا؟" ⇒ far ? "General trend" : "Should I go out?"
+⚓ بالقارب من المرفأ: ⇒ ⚓ By boat from the harbour:
+🏖️ إنزال القارب من الشاطئ: ⇒ 🏖️ Launching from the beach:
+الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر. ⇒ The verdict is for small boats up to 27 ft. Bigger boats can handle more.
+مؤشر نشاط الأسماك ⇒ Fish activity index
+<small>من 10</small> ⇒ <small>of 10</small>
+أفضل أوقات ${D.i === 0 ? "اليوم" : "هذا اليوم"}: ⇒ Best times ${D.i === 0 ? "today" : "this day"}:
+🎣 الكاستنج من الشاطئ ⇒ 🎣 Shore casting
+أنسب الأوقات: ⇒ Best times:
+" • حول المد العالي" ⇒ " • around high tide"
+💨 الريح الساعة ${fmtH(C.t)} ⇒ 💨 Wind at ${fmtH(C.t)}
+<span>🌊 الموج</span><span>${r1(C.wave)} م</span> ⇒ <span>🌊 Waves</span><span>${r1(C.wave)} m</span>
+الطقس ${far ? "لليوم" : lbl} ⇒ Weather • ${far ? "whole day" : lbl}
+`العظمى ${Math.round(tmax)}° • الصغرى ${Math.round(tmin)}°` ⇒ `High ${Math.round(tmax)}° • Low ${Math.round(tmin)}°`
+` • تحس كأنها ${Math.round(h.feels)}°` ⇒ ` • Feels like ${Math.round(h.feels)}°`
+`💧 الرطوبة ${Math.round(h.hum)}%` ⇒ `💧 Humidity ${Math.round(h.hum)}%`
+` • 🌧️ احتمال مطر ${Math.round(rainMax)}%` ⇒ ` • 🌧️ Chance of rain ${Math.round(rainMax)}%`
+` • 👁️ الرؤية ${h.vis >= 10000 ? "+10" : r1(h.vis / 1000)} كم (${visDesc(h.vis)})` ⇒ ` • 👁️ Visibility ${h.vis >= 10000 ? "10+" : r1(h.vis / 1000)} km (${visDesc(h.vis)})`
+<h3>القراءات <span class="note">${far ? "قيم تقريبية لليوم" : lbl} ⇒ <h3>Readings <span class="note">${far ? "approximate for the day" : lbl}
+KMH() ? "كم/س ⇄ عقدة" : "عقدة ⇄ كم/س" ⇒ KMH() ? "km/h ⇄ kn" : "kn ⇄ km/h"
+<div class="k">💨 الريح</div> ⇒ <div class="k">💨 Wind</div>
+arrow(H.wdir, true) + " من " + dirName(H.wdir) ⇒ arrow(H.wdir, true) + " from the " + dirName(H.wdir)
+🌬️ الهبّات ⇒ 🌬️ Gusts
+H.gust > 22 ? "قوية — انتبه" : S.data.met && H.gust != null ? "تقديرية" : "" ⇒ H.gust > 22 ? "Strong — be careful" : S.data.met && H.gust != null ? "Estimated" : ""
+<div class="k">🌊 الموج</div><div class="v">${tileVal(H.wave, "م", 1)} ⇒ <div class="k">🌊 Waves</div><div class="v">${tileVal(H.wave, "m", 1)}
+"كل " + Math.round(h.waveper) + " ثانية" ⇒ "every " + Math.round(h.waveper) + " seconds"
+<div class="k">〰️ السويل</div><div class="v">${tileVal(H.swell, "م", 1)} ⇒ <div class="k">〰️ Swell</div><div class="v">${tileVal(H.swell, "m", 1)}
+"من " + dirName(h.swelldir) ⇒ "from the " + dirName(h.swelldir)
+<div class="k">🧭 التيار</div> ⇒ <div class="k">🧭 Current</div>
+غير متوفر لهذا اليوم ⇒ Not available for this day
+font-size:15px;margin-right:8px ⇒ font-size:15px;margin-left:8px
+" باتجاه " + dirName(H.cdir) ⇒ " towards the " + dirName(H.cdir)
+" • ⚠️ القارب بينجرف بسرعة والخيط بيميل" ⇒ " • ⚠️ The boat will drift fast and the line will slant"
+🌡️ حرارة الماء</div><div class="v">${tileVal(H.sst, "°م", 1)} ⇒ 🌡️ Water temp.</div><div class="v">${tileVal(H.sst, "°C", 1)}
+📉 الضغط ⇒ 📉 Pressure
+h.dp3 < -0.5 ? "ينزل ↓" : h.dp3 > 0.5 ? "يرتفع ↑" : "ثابت" ⇒ h.dp3 < -0.5 ? "falling ↓" : h.dp3 > 0.5 ? "rising ↑" : "steady"
+<h3>المد والجزر والتيار <span class="note">${D.tides.length ? "" : "غير متوفر"} ⇒ <h3>Tide and current <span class="note">${D.tides.length ? "" : "not available"}
+مستوى البحر</span> ⇒ Sea level</span>
+سرعة التيار</span> ⇒ Current speed</span>
+x.hi ? "⬆️ مد عالي" : "⬇️ جزر" ⇒ x.hi ? "⬆️ High tide" : "⬇️ Low tide"
+${x.v.toFixed(2)} م عن المتوسط) ⇒ ${x.v.toFixed(2)} m vs average)
+nextT[0].hi ? "⬆️ الماي يطلع الحين (مد)" : "⬇️ الماي ينزل الحين (جزر)" ⇒ nextT[0].hi ? "⬆️ Water is rising now (flood)" : "⬇️ Water is falling now (ebb)"
+nextT[0].hi ? "أعلى مد" : "أوطى جزر"} الساعة ⇒ nextT[0].hi ? "high tide" : "low tide"} at
+الرقم = ارتفاع البحر عن مستواه المتوسط: الموجب مد والسالب جزر. وأحسن الصيد في نص المد ونص الجزر لما الماي يتحرك. ⇒ The number is the sea height compared with its average level: positive is high water, negative is low water. Fishing is best at mid-flood and mid-ebb, when the water is moving.
+<h3>ساعة بساعة</h3> ⇒ <h3>Hour by hour</h3>
+(KMH() ? "كم" : "kn") ⇒ (KMH() ? "km/h" : "kn")
+r1(x.wave) + "م" ⇒ r1(x.wave) + "m"
+<b style="font-size:17px">إسماعيل الصبحي</b> ⇒ <b style="font-size:17px">Ismail Al Subhi</b>
+تعلّم الصيد من الصفر للاحتراف — تابعني على إنستقرام ⇒ Learn fishing from zero to pro — follow me on Instagram
+اشترك في القناة على يوتيوب ⇒ Subscribe on YouTube
+حلقات «من الصفر للاحتراف» كاملة ⇒ Full “From Zero to Pro” episodes (Arabic)
+<b>تطبيق «صيدتي»</b> ⇒ <b>“Saydati” app</b>
+صوّر صيدتك ويعطيك اسمها ومعلوماتها ⇒ Photograph your catch to get its name and details (Arabic)
+<span style="font-size:20px">‹</span> ⇒ <span style="font-size:20px">›</span>
+<span class="note">‹</span> ⇒ <span class="note">›</span>
+آخر تحديث: ${fmtDate(S.data.ts)} ⇒ Last update: ${fmtDate(S.data.ts)}
+" • 📴 بدون إنترنت — آخر بيانات محفوظة" ⇒ " • 📴 Offline — last saved data"
+<br>تطبيق تيار — من إسماعيل الصبحي<br>المصدر: Open-Meteo / Copernicus • القراءات للاسترشاد وما تغني عن النشرات الرسمية ⇒ <br>Tayyar app — by Ismail Al Subhi<br>Source: Open-Meteo / Copernicus • Readings are for guidance and do not replace official bulletins
+القمر والسولونار ⇒ Moon and solunar
+إضاءة القمر ⇒ Moon illumination
+• تأثيره ${A.moon.strength} ⇒ • effect: ${A.moon.strength}
+🌅 الشروق / 🌇 الغروب ⇒ 🌅 Sunrise / 🌇 Sunset
+🌙 طلوع / غياب القمر ⇒ 🌙 Moonrise / moonset
+⭐ فترة رئيسية ⇒ ⭐ Major period
+✨ فترة ثانوية ⇒ ✨ Minor period
+الفترات الرئيسية لما يكون القمر فوقنا أو تحتنا تماماً، والثانوية عند طلوعه وغيابه — الأسماك تنشط فيها أكثر. ⇒ Major periods are when the moon is directly above or below us; minor periods are at moonrise and moonset. Fish are more active then.
+لا تتوفر بيانات المد لهذا اليوم. ⇒ No tide data for this day.
+اضغط على أي يوم لتفاصيله. الشارة توضح مدى دقة التوقع. ⇒ Tap any day for details. The badge shows how reliable the forecast is.
+d.i === 0 ? "اليوم" : d.i === 1 ? "باكر" : fmtDay(d.t0) ⇒ d.i === 0 ? "Today" : d.i === 1 ? "Tomorrow" : fmtDay(d.t0)
+ريح حتى ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • موج ${r1(Math.max(...wv))} م` : ""} ⇒ wind up to ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • waves ${r1(Math.max(...wv))} m` : ""}
+<br>أفضل وقت ${fmtT(d.best[0].from)} ⇒ <br>Best time ${fmtT(d.best[0].from)}
+بعد 16 يوم: استخدم <b>التخطيط 🌙</b> لحسابات القمر وأفضل الأيام لأي تاريخ. ⇒ Beyond 16 days: use <b>Plan 🌙</b> for moon data and the best days on any date.
+style = "بطيء (Slow Jigging)"; shape = "جيج عريض وقصير يرفرف وهو نازل" ⇒ style = "Slow jigging"; shape = "Wide, short jig that flutters as it falls"
+style = "متوسط — بين البطيء والسريع"; shape = "جيج متوسط الطول" ⇒ style = "Medium — between slow and fast"; shape = "Medium-length jig"
+style = "سريع (Fast Jigging)"; shape = "جيج طويل ونحيف يشق التيار وينزل بسرعة" ⇒ style = "Fast jigging"; shape = "Long, slim jig that cuts the current and sinks fast"
+<h3>كم جرام الجيج؟</h3> ⇒ <h3>Which jig weight?</h3>
+العمق (متر) ${store.get("depthFromMap", false) ? "• 🗺️ من خريطة الأعماق" : ""} ⇒ Depth (metres) ${store.get("depthFromMap", false) ? "• 🗺️ from the depth map" : ""}
+<span>الوقت</span> ⇒ <span>Time</span>
+i === 0 ? "الحين" : fmtDay(h.t) ⇒ i === 0 ? "Now" : fmtDay(h.t)
+الحساب يجمع العمق مع سرعة التيار وانجراف القارب من الريح. الأرقام تقريبية — جرّب وزن أخف أو أثقل بخطوة حسب ما تحس فيه بالقاع. ⇒ The calculation combines depth, current speed and boat drift from the wind. Numbers are approximate — go one step lighter or heavier depending on how well you feel the bottom.
+<div class="big">${r.w} جرام</div> ⇒ <div class="big">${r.w} g</div>
+<span>الطريقة</span> ⇒ <span>Style</span>
+<span>شكل الجيج</span><span style="max-width:60%;text-align:left"> ⇒ <span>Jig shape</span><span style="max-width:60%;text-align:right">
+<span>التيار</span><span>${h.cur == null ? "غير متوفر" ⇒ <span>Current</span><span>${h.cur == null ? "not available"
+<div class="row"><span>الريح</span> ⇒ <div class="row"><span>Wind</span>
+SU() + " من " + dirName(h.wdir) ⇒ SU() + " from the " + dirName(h.wdir)
+⚠️ الانجراف قوي — الخيط بيميل كثير. زد الوزن خطوة، أو شغّل المحرك عكس الانجراف شوي عشان يرجع الخيط عمودي. ⇒ ⚠️ Strong drift — the line will slant a lot. Go one step heavier, or use the engine gently against the drift to bring the line back to vertical.
+${c.flag} ${c.name}</button> ⇒ ${c.flag} ${N(c.name)}</button>
+${x.flag} ${x.name}</button> ⇒ ${x.flag} ${N(x.name)}</button>
+⛔ ساري الآن • باقي ${st.daysLeft} يوم ⇒ ⛔ In force now • ${st.daysLeft} days left
+يبدأ بعد ${st.daysTo} يوم ⇒ Starts in ${st.daysTo} days
+✅ مفتوح الآن • باقي ${st.daysLeft} يوم ⇒ ✅ Open now • ${st.daysLeft} days left
+يفتح بعد ${st.daysTo} يوم ⇒ Opens in ${st.daysTo} days
+s.type === "ban" ? "⛔ حظر" : "🎣 موسم"} ${esc(s.fish)} ⇒ s.type === "ban" ? "⛔ Ban:" : "🎣 Season:"} ${esc(s.fish)}
+<span>من</span><span>${fmtDate(st.st)}</span></div><div class="row"><span>إلى</span> ⇒ <span>From</span><span>${fmtDate(st.st)}</span></div><div class="row"><span>To</span>
+ما فيه قرارات مضافة لهذي الدولة بعد. ⇒ No rules added for this country yet. Check with the local authority.
+آخر تحديث لبيانات المواسم: ${window.TAYAR_SEASONS.updated}<br>القرارات تتغير — راجع الجهة الرسمية في دولتك قبل الصيد. ⇒ Season data last updated: ${window.TAYAR_SEASONS.updated}<br>Rules change — check with the official authority in your country before fishing.
+خطط رحلتك لأي تاريخ ⇒ Plan your trip for any date
+<span>التاريخ</span> ⇒ <span>Date</span>
+حسابات القمر والشمس دقيقة لأي تاريخ ولو بعد سنة. توقعات الريح والموج تظهر لما يقرب اليوم (16 يوم). ⇒ Moon and sun data are accurate for any date, even a year ahead. Wind and wave forecasts appear when the day is within 16 days.
+• تأثير القمر ${A.moon.strength} ⇒ • moon effect: ${A.moon.strength}
+${s.type === "ban" ? "⛔ حظر" : "✅ موسم"} ${esc(s.fish)} في هذا التاريخ ⇒ ${s.type === "ban" ? "⛔ Ban on this date:" : "✅ Open season on this date:"} ${esc(s.fish)}
+شوف توقعات الريح والموج لهذا اليوم ⇒ See the wind and wave forecast for this day
+if (d < 0) return "يابسة"; ⇒ if (d < 0) return "Land";
+"ضحل — مناسب للكاستنج من الشاطئ أو القارب" ⇒ "Shallow — good for casting from shore or boat"
+"متوسط — مناسب للكاستنج والجيج الخفيف" ⇒ "Medium — good for casting and light jigging"
+"🎣 عمق الجيج — منطقة ممتازة للجيج" ⇒ "🎣 Jigging depth — excellent for jigging"
+"عميق — جيج ثقيل" ⇒ "Deep — heavy jigs"
+"عميق جداً" ⇒ "Very deep"
+🎣 عمق الصيد ⇒ 🎣 Fishing depth
+${rng[0]}–${rng[1]} م</span> ⇒ ${rng[0]}–${rng[1]} m</span>
+<span class="note">من</span><input ⇒ <span class="note">from</span><input
+<span class="note">إلى</span><input ⇒ <span class="note">to</span><input
+</i>عمق صيدك</span> ⇒ </i>Your depth</span>
+</i>حدوده</span> ⇒ </i>Its limits</span>
+</i>ضحل ← عميق</span> ⇒ </i>shallow → deep</span>
+`${a}–${b} م` ⇒ `${a}–${b} m`
+<h2>🔍 روح لمكان</h2> ⇒ <h2>🔍 Go to a place</h2>
+تقبل كل الصيغ من جهاز الجي بي اس أو السونار، مثل: ⇒ All formats from a GPS or fishfinder are accepted, such as:
+toast("الجهاز ما يدعم تحديد الموقع") ⇒ toast("This device does not support location")
+toast("اسمح للتطبيق بالموقع") ⇒ toast("Please allow the app to use your location")
+"بيانات الأعماق: GEBCO / SRTM15+" ⇒ "Depth data: GEBCO / SRTM15+"
+html: `<span>${sp[0]}</span>` ⇒ html: `<span>${N(sp[0])}</span>`
+"• قرّب الخريطة" ⇒ "• Zoom in"
+"• نحمّل خطوط الأعماق…" ⇒ "• Loading depth contours…"
+"• نضبط التفاصيل…" ⇒ "• Refining details…"
+"• خريطة احتياطية — خطوط الأعماق ترجع لما يرجع خادم البيانات" ⇒ "• Backup map — depth contours will return when the data server is back"
+x.direction = "rtl"; x.textAlign = "center"; x.textBaseline ⇒ x.direction = "ltr"; x.textAlign = "center"; x.textBaseline
+const t = lv + " م", w ⇒ const t = lv + " m", w
+نقيس العمق… ⇒ Measuring depth…
+العمق التقريبي هنا ⇒ Approximate depth here
+${land ? "يابسة" : noZ ? "—" : "≈ " + dd + " م"} ⇒ ${land ? "Land" : noZ ? "—" : "≈ " + dd + " m"}
+"قياس العمق متوقف مؤقتاً — الملاحة والحفظ شغالين" ⇒ "Depth reading is temporarily unavailable — navigation and saving still work"
+🧭 خذني لهالنقطة</button> ⇒ 🧭 Take me to this point</button>
+🎣 الجيج لـ ${dd} م</button> ⇒ 🎣 Jig for ${dd} m</button>
+id="dsave">⭐ احفظ</button> ⇒ id="dsave">⭐ Save</button>
+id="df">🌊 البحر</button> ⇒ id="df">🌊 Sea</button>
+📋 انسخ الإحداثيات ⇒ 📋 Copy coordinates
+تقريبي من GEBCO — للصيد وما يصلح للملاحة ⇒ Approximate, from GEBCO — for fishing, not for navigation
+name: "النقطة المختارة" ⇒ name: "Selected point"
+prompt("سمّ النقطة (مثلاً: مكان الجيذر)", "نقطة " + (wpts().length + 1)) ⇒ prompt("Name this point (for example: tuna spot)", "Point " + (wpts().length + 1))
+"⭐ انحفظت النقطة — تلقاها في «نقاطي»" ⇒ "⭐ Point saved — find it in “My points”"
+<h2>⭐ نقاطي</h2> ⇒ <h2>⭐ My points</h2>
+p.depth ? "≈ " + p.depth + " م" : "" ⇒ p.depth ? "≈ " + p.depth + " m" : ""
+🧭 روح</span> ⇒ 🧭 Go</span>
+ما عندك نقاط محفوظة. اضغط على أي مكان في البحر ثم «⭐ احفظ». ⇒ You have no saved points. Tap anywhere in the sea, then “⭐ Save”.
+النقاط محفوظة في جوالك، وتشتغل الملاحة لها بدون إنترنت. ⇒ Points are saved on your phone, and navigation to them works without internet.
+toast("الجهاز ما يدعم GPS") ⇒ toast("This device does not support GPS")
+✕ إنهاء</button> ⇒ ✕ End</button>
+متجه إلى</div><b>${esc(t.name)}${t.depth ? " • ≈ " + t.depth + " م" : ""} ⇒ Heading to</div><b>${esc(t.name)}${t.depth ? " • ≈ " + t.depth + " m" : ""}
+<span class="note">الاتجاه</span> ⇒ <span class="note">Bearing</span>
+<span class="note">السرعة</span> ⇒ <span class="note">Speed</span>
+<span class="note">توصل بعد</span> ⇒ <span class="note">Arrive in</span>
+<span class="note">دقة GPS</span> ⇒ <span class="note">GPS accuracy</span>
+ننتظر إشارة GPS… ⇒ Waiting for GPS signal…
+🧭 فعّل البوصلة</button> ⇒ 🧭 Turn on the compass</button>
+الملاحة تشتغل بالـGPS بدون إنترنت • خل الشاشة مفتوحة • للمساعدة وما تغني عن أجهزة الملاحة ⇒ Navigation uses GPS without internet • Keep the screen on • For assistance only, it does not replace navigation equipment
+"ما انسمح للبوصلة" ⇒ "Compass permission was not given"
+"ما فيه إشارة GPS — اسمح بالموقع وتأكد إنك في مكان مفتوح" ⇒ "No GPS signal — allow location and make sure you are in the open"
+textContent = " متر" ⇒ textContent = " metres"
+` كم • ${nm.toFixed(1)} ميل بحري` ⇒ ` km • ${nm.toFixed(1)} nautical miles`
+["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"] ⇒ ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+m < 60 ? m + " د" : Math.floor(m / 60) + " س " + (m % 60) + " د" ⇒ m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"
+Math.round(c.accuracy) + " م" ⇒ Math.round(c.accuracy) + " m"
+"السهم يأشر للنقطة — لف لين يصير السهم لفوق" ⇒ "The arrow points to your target — turn until it points up"
+"السهم حسب اتجاه حركة القارب" ⇒ "The arrow follows the boat's direction of travel"
+"فعّل البوصلة، أو تحرك شوي عشان نعرف اتجاهك" ⇒ "Turn on the compass, or move a little so we know your direction"
+toast("🎯 وصلت النقطة!", 4000) ⇒ toast("🎯 You have arrived!", 4000)
+textContent = "🎯 وصلت النقطة" ⇒ textContent = "🎯 You have arrived"
+toast("انسخت الإحداثيات") ⇒ toast("Coordinates copied")
+name: `${s[0]}، ${c.name}` ⇒ name: `${N(s[0])}, ${N(c.name)}`
+const m = normAr(s[0]), k = m === n ? 0 : m.startsWith(n) ? 1 : m.includes(n) || (m.length > 3 && n.includes(m)) ? 2 : 9; ⇒ const en = N(s[0]).toLowerCase(), qe = q.trim().toLowerCase(), m = normAr(s[0]), k = m === n || en === qe ? 0 : m.startsWith(n) || en.startsWith(qe) ? 1 : m.includes(n) || en.includes(qe) || (m.length > 3 && n.includes(m)) ? 2 : 9;
+accept-language=ar ⇒ accept-language=en
+.slice(0, 3).join("،") ⇒ .slice(0, 3).join(",")
+"ابحث باسم المكان أو اكتب إحداثيات" ⇒ "Search a place or type coordinates"
+id="${id}Go">بحث</button> ⇒ id="${id}Go">Search</button>
+<p class="note">نبحث…</p> ⇒ <p class="note">Searching…</p>
+ما لقينا شي. جرّب اسم ثاني، أو اكتب الإحداثيات مثل 23.85, 57.95 ⇒ Nothing found. Try another name, or type coordinates such as 23.85, 57.95
+البحث يحتاج إنترنت. تقدر تكتب الإحداثيات مباشرة. ⇒ Search needs internet. You can type coordinates directly.
+toast("نحدد موقعك…") ⇒ toast("Finding your location…")
+"ما قدرنا نحدد موقعك — اسمح للتطبيق بالموقع من الإعدادات" ⇒ "We couldn't find your location — allow location for the app in Settings"
+→ رجوع</button> ⇒ ← Back</button>
+✕ إغلاق</button> ⇒ ✕ Close</button>
+<h2>اختر الموقع</h2> ⇒ <h2>Choose a location</h2>
+id="sGPS">📍 موقعي</button> ⇒ id="sGPS">📍 My location</button>
+id="sMap">🗺️ من الخريطة</button> ⇒ id="sMap">🗺️ From the map</button>
+<div class="reg">⭐ المفضلة</div> ⇒ <div class="reg">⭐ Favourites</div>
+<span>${esc(f.name)} <span class="note">${esc(f.sub || "")}</span></span> ⇒ <span>${esc(N(f.name))} <span class="note">${esc(N(f.sub || ""))}</span></span>
+💡 اضغط ☆ بجانب اسم الموقع لإضافته للمفضلة. ⇒ 💡 Tap ☆ next to the location name to add it to your favourites.
+<div class="reg">${r.name}</div> ⇒ <div class="reg">${N(r.name)}</div>
+data-s="${si}"><span>${s[0]}</span> ⇒ data-s="${si}"><span>${N(s[0])}</span>
+toast("الخريطة تحتاج إنترنت") ⇒ toast("The map needs internet")
+<h2>اختر من الخريطة</h2> ⇒ <h2>Choose from the map</h2>
+ابحث باسم المكان، أو اكتب الإحداثيات، أو اضغط على أي نقطة في البحر. ⇒ Search a place, type coordinates, or tap any point in the sea.
+اعتمد هذي النقطة</button> ⇒ Use this point</button>
+`النقطة: ${pick.lat}, ${pick.lng}${n ? " — قرب " + n.near : ""}` ⇒ `Point: ${pick.lat}, ${pick.lng}${n ? " — near " + N(n.near) : ""}`
+toast("انشال من المفضلة") ⇒ toast("Removed from favourites")
+prompt("سمّ هذا الموقع (مثلاً: المكان اللي أصيد فيه)", loc.sub || "") ⇒ prompt("Name this location (for example: my fishing spot)", N(loc.sub || ""))
+toast("⭐ انضاف للمفضلة") ⇒ toast("⭐ Added to favourites")
+"📴 ما فيه إنترنت — نعرض آخر بيانات محفوظة" ⇒ "📴 No internet — showing the last saved data"
+toast("اختر موقع أول") ⇒ toast("Choose a location first")
+const place = S.loc.name === "موقعي الحالي" && S.loc.sub ? S.loc.sub.split(" • ")[0] : S.loc.name; ⇒ const place = N(S.loc.name === "موقعي الحالي" && S.loc.sub ? S.loc.sub.split(" • ")[0] : S.loc.name);
+document.fonts.load(F(w, 32), "تيار") ⇒ document.fonts.load(F(w, 32), "Tayyar")
+V.ans.replace(" (مبدئي)", "") ⇒ V.ans.replace(" (early view)", "")
+cv.height = H; x.direction = "rtl"; ⇒ cv.height = H; x.direction = "ltr";
+x.textAlign = "right"; x.fillStyle = "#eaf4ff"; ⇒ x.textAlign = "left"; x.fillStyle = "#eaf4ff";
+x.fillText("تيار", 1000, 120) ⇒ x.fillText("Tayyar", 80, 120)
+x.fillText("حالة البحر للصياد", 1000, 168) ⇒ x.fillText("Sea conditions for anglers", 80, 168)
+x.fillText("📍 " + place, 1000, 270) ⇒ x.fillText("📍 " + place, 80, 270)
+${V.span ? " • " + V.span : ""}`, 1000, 322) ⇒ ${V.span ? " • " + V.span : ""}`, 80, 322)
+x.fillText(ans, 960, 465) ⇒ x.fillText(ans, 120, 465)
+x.fillText(l, 960, 526 + i * 44) ⇒ x.fillText(l, 120, 526 + i * 44)
+["💨 الريح", h.wind ⇒ ["💨 Wind", h.wind
+["🌊 الموج", h.wave != null ? r1(h.wave) + " م" ⇒ ["🌊 Waves", h.wave != null ? r1(h.wave) + " m"
+["🧭 التيار", h.cur ⇒ ["🧭 Current", h.cur
+"🌡️") + " الجو" ⇒ "🌡️") + " Weather"
+" • ماء " + Math.round(h.sst) ⇒ " • sea " + Math.round(h.sst)
+const cx = 1000 - (i % 2) * 460 ⇒ const cx = 80 + (i % 2) * 460
+roundRect(x, cx - 440, cy, 440, 150, 26) ⇒ roundRect(x, cx, cy, 440, 150, 26)
+x.fillText(t[0], cx - 30, cy + 50) ⇒ x.fillText(t[0], cx + 30, cy + 50)
+x.fillText(t[1], cx - 30, cy + 120) ⇒ x.fillText(t[1], cx + 30, cy + 120)
+x.fillText("🎣 أفضل الأوقات:", 1000, 1060) ⇒ x.fillText("🎣 Best times:", 80, 1060)
+.join("   •   "), 1000, 1115) ⇒ .join("   •   "), 80, 1115)
+`${t.hi ? "مد" : "جزر"} ${fmtT(t.t)}` ⇒ `${t.hi ? "High" : "Low"} ${fmtT(t.t)}`
+x.fillText("🌊 " + tt, 1000, 1170) ⇒ x.fillText("🌊 " + tt, 80, 1170)
+"تيار — حالة البحر والتيار ونشاط الأسماك" ⇒ "Tayyar — sea conditions, current and fish activity"
+x.fillText("إسماعيل الصبحي", 600, 1312) ⇒ x.fillText("Ismail Al Subhi", 400, 1312)
+x.fillText("@alsubhi_ismail", 345, 1312); x.direction = "rtl"; ⇒ x.fillText("@alsubhi_ismail", 680, 1312);
+`حالة البحر ${place.startsWith("قرب ") ? place : "في " + place} — من تطبيق تيار 🌊` ⇒ `Sea conditions ${place.startsWith("Near ") ? place.replace("Near", "near") : place === "My location" ? "here" : "in " + place} — from the Tayyar app 🌊`
+t: "أهلاً في تيار", p: "حالة البحر، التيار، المد والجزر ونشاط الأسماك — لسواحل عُمان والخليج والوطن العربي، في شاشة وحدة وبلهجتنا." ⇒ t: "Welcome to Tayyar", p: "Sea conditions, current, tides and fish activity for the coasts of Oman, the Gulf and the region, all on one screen."
+من <b style="color:#f4d58d">إسماعيل الصبحي</b> ⇒ By <b style="color:#f4d58d">Ismail Al Subhi</b>
+t: "اختر موقعك", p: "اضغط على اسم الموقع فوق، واختر:" ⇒ t: "Choose your location", p: "Tap the location name at the top, then choose:"
+• <b>📍 موقعي</b> — موقعك الحالي بالـ GPS<br>• <b>🗺️ الخريطة</b> — اضغط على أي نقطة في البحر<br>• أو اختر الدولة ثم المنطقة<br>• اضغط <b>☆</b> بجانب الاسم عشان تحفظ الموقع في <b>المفضلة ⭐</b> وتلقاه بسرعة كل مرة ⇒ • <b>📍 My location</b> — your current GPS position<br>• <b>🗺️ Map</b> — tap any point in the sea<br>• Or pick a country, then an area<br>• Tap <b>☆</b> next to the name to save it in <b>Favourites ⭐</b> and find it quickly next time
+t: "أطلع اليوم ولا لا؟", p: "أول شي تشوفه حكم واضح مع السبب:" ⇒ t: "Should I go out today?", p: "The first thing you see is a clear verdict with the reason:"
+أخضر</b> اطلع • ⇒ Green</b> good to go •
+أصفر</b> اطلع بحذر • ⇒ Yellow</b> caution •
+أحمر</b> لا تطلع<br>• <b>مؤشر النشاط</b> من 10 وأفضل أوقات الصيد<br>• الطقس والحرارة، الريح، الموج، <b>التيار</b>، المد والجزر ساعة بساعة ⇒ Red</b> don't go<br>• <b>Activity index</b> out of 10 and the best fishing times<br>• Weather and temperature, wind, waves, <b>current</b> and tides, hour by hour
+t: "16 يوم قدّام", p: "كل يوم عليه شارة توضح دقته:" ⇒ t: "16 days ahead", p: "Each day has a badge showing how reliable it is:"
+توقعات قريبة</b> — أول 3 أيام<br> ⇒ Near forecast</b> — first 3 days<br>
+متوسطة المدى</b> — اليوم 4 و5<br> ⇒ Medium range</b> — days 4 and 5<br>
+بعيدة المدى</b> — 6 إلى 10<br> ⇒ Long range</b> — 6 to 10<br>
+مؤشرات عامة</b> — 11 إلى 16<br>• وبعدها <b>التخطيط 🌙</b> للقمر لأي تاريخ ⇒ General outlook</b> — 11 to 16<br>• After that, <b>Plan 🌙</b> gives moon data for any date
+t: "خريطة الأعماق والملاحة", p: "من تبويب <b>الأعماق</b>:" ⇒ t: "Depth map and navigation", p: "In the <b>Depth</b> tab:"
+• خطوط الأعماق بالأرقام، وتلوين العمق اللي <b>تبي تصيد فيه</b><br>• اضغط على أي نقطة في البحر ← <b>عمقها</b> وحساب الجيج<br>• <b>🧭 خذني لهالنقطة</b> ← ملاحة بالـGPS حتى بدون إنترنت<br>• <b>⭐ احفظ</b> أماكن صيدك وارجع لها متى ما تبي ⇒ • Depth contours with numbers, and the depth <b>you want to fish</b> in colour<br>• Tap any point in the sea → its <b>depth</b> and jig weight<br>• <b>🧭 Take me to this point</b> → GPS navigation, even without internet<br>• <b>⭐ Save</b> your fishing spots and return any time
+t: "كم جرام الجيج؟", p: "من تبويب <b>الجيج</b>: اكتب العمق، والتطبيق يقرأ التيار والريح ويقترح لك الوزن وطريقة الجيج. ومن <b>المواسم 🐟</b> تعرف الحظر والمواسم في كل دولة." ⇒ t: "Which jig weight?", p: "In the <b>Jig</b> tab: enter the depth, and the app reads the current and wind and suggests the weight and jigging style. In <b>Seasons 🐟</b> you can see fishing bans and seasons by country."
+t: "ثبّت تيار على شاشتك", p: "عشان يفتح مثل أي تطبيق وبضغطة وحدة:" ⇒ t: "Add Tayyar to your screen", p: "So it opens like any app with one tap:"
+🎣 تعلّم الصيد من الصفر للاحتراف مع إسماعيل الصبحي ⇒ 🎣 Learn fishing from zero to pro with Ismail Al Subhi
+`<b>آيفون (سفاري):</b><br>1. اضغط زر المشاركة <b>⬆️</b> تحت الشاشة<br>2. انزل واختر <b>«إضافة إلى الشاشة الرئيسية»</b><br>3. اضغط <b>«إضافة»</b> — وبيطلع لك تيار على الشاشة 🎉<br> ⇒ `<b>iPhone (Safari):</b><br>1. Tap the share button <b>⬆️</b> at the bottom<br>2. Scroll down and choose <b>“Add to Home Screen”</b><br>3. Tap <b>“Add”</b> — Tayyar will appear on your screen 🎉<br>
+لازم تفتح الرابط من سفاري، مو من داخل الواتساب. إذا فتحته من الواتساب اضغط ⋯ ثم «فتح في سفاري». ⇒ Open the link in Safari, not inside WhatsApp. If you opened it from WhatsApp, tap ⋯ then “Open in Safari”.
+`<b>أندرويد (كروم):</b><br>1. اضغط <b>⋮</b> فوق يمين الشاشة<br>2. اختر <b>«إضافة إلى الشاشة الرئيسية»</b> أو <b>«تثبيت التطبيق»</b><br>3. اضغط <b>«تثبيت»</b> 🎉 ⇒ `<b>Android (Chrome):</b><br>1. Tap <b>⋮</b> at the top of the screen<br>2. Choose <b>“Add to Home screen”</b> or <b>“Install app”</b><br>3. Tap <b>“Install”</b> 🎉
+ثبّت الحين</button> ⇒ Install now</button>
+id="obSkip">تخطي</button><button class="oblang" onclick="setLang('en')">🌐 English</button> ⇒ id="obSkip">Skip</button><button class="oblang" onclick="setLang('ar')">🌐 العربية</button>
+class="${ios ? "on" : ""}">آيفون</button> ⇒ class="${ios ? "on" : ""}">iPhone</button>
+class="${ios ? "" : "on"}">أندرويد</button> ⇒ class="${ios ? "" : "on"}">Android</button>
+id="obNext">التالي</button> ⇒ id="obNext">Next</button>
+s.style.transform = `translateX(${i * 100}%)` ⇒ s.style.transform = `translateX(${-i * 100}%)`
+"يلا نبدأ 🎣" : "التالي" ⇒ "Let's start 🎣" : "Next"
+go(i + (dx > 0 ? 1 : -1)) ⇒ go(i + (dx > 0 ? -1 : 1))
+if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || localStorage.getItem("tayar_lang")) return ""; ⇒ return "";
+?"مشاركة حالة البحر" ⇒ "Share sea conditions"

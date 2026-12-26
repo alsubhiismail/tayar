@@ -170,6 +170,15 @@ nav.tabs button.on{color:var(--teal)}
 .dbase{position:fixed;right:10px;bottom:calc(86px + var(--safe-b));z-index:31;display:flex;gap:6px}
 .dbase button{padding:8px 10px;border-radius:12px;background:rgba(8,30,52,.92);border:1px solid var(--line);font-size:12px;font-weight:700}
 .dbase button.on{background:var(--teal);color:#032a28;border-color:var(--teal)}
+.oblang{position:absolute;top:calc(16px + var(--safe-t));inset-inline-end:16px;z-index:2;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);font-weight:700;font-size:15px}
+/* الإنجليزي: نفس الشاشات بس من اليسار لليمين */
+[dir=ltr] .locchip,[dir=ltr] .day,[dir=ltr] .list button,[dir=ltr] .ob .steps{text-align:left}
+[dir=ltr] .day .dt{width:86px}
+#langHint .btn{color:#032a28}
+[dir=ltr] .verdict .tier{left:auto;right:14px}
+[dir=ltr] .legend span::before,[dir=ltr] .dlegend i{margin-left:0;margin-right:4px}
+[dir=ltr] .dfab{left:auto;right:14px}
+[dir=ltr] .dwpt span{margin-right:0;margin-left:2px}
 </style>
 <script data-goatcounter="https://sayditi.goatcounter.com/count" async src="gc.js"></script>
 </head>
@@ -181,6 +190,7 @@ nav.tabs button.on{color:var(--teal)}
     <div style="display:flex;gap:8px">
       <button class="iconbtn" id="btnShare" title="مشاركة">📤</button>
       <button class="iconbtn" id="btnHelp" title="الشرح">؟</button>
+      <button class="iconbtn" id="btnLang" title="English" style="font-size:15px;font-weight:800" onclick="setLang(window.TAYAR_EN?'ar':'en')">EN</button>
     </div>
   </div>
   <div class="locbar">
@@ -204,9 +214,7 @@ nav.tabs button.on{color:var(--teal)}
 <div id="onboard" class="ob hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script src="spots.js?v=18.9"></script>
-<script src="seasons.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
-<script src="app.js?v=18.9"></script>
+<script src="lang.js?v=19.0"></script>
 </body>
 </html>

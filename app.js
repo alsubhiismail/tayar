@@ -16,6 +16,7 @@ const SV = v => v == null ? null : (KMH() ? v * 1.852 : v);
 const SR = v => v == null ? "-" : Math.round(SV(v));
 const SC = v => v == null ? "-" : r1(SV(v));
 window.toggleSpd = function () { localStorage.setItem("tayar_spd", JSON.stringify(KMH() ? "kn" : "kmh")); track("unit-" + (KMH() ? "kmh" : "kn")); if (S.data && S.loc) S.data.days.forEach(d => { d.verdict = verdictOf(d, S.loc); }); render(); toast("الوحدة: " + SU()); };
+window.setLang = l => { try { localStorage.setItem("tayar_lang", l); } catch (e) {} track("lang-" + l); setTimeout(() => location.reload(), 250); };
 const HOUR = 3600e3, DAY = 864e5;
 const store = {
   get(k, d) { try { const v = localStorage.getItem("tayar_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -378,8 +379,11 @@ function castOf(D, loc, tides) {
   if (!hs.length) return null;
   const his = tides.filter(t => t.hi);
   hs.forEach(x => { x.hi = his.find(t => Math.abs(t.t - x.h.t) <= 2 * HOUR); x.s = x.h.score + (x.hi ? 1.5 : 0); });
+  // ساعتين قبل العاصفة الرعدية وبعدها خطر على الشاطئ بعد، وما نقول «زين» في يوم فيه برق
+  const st = hs.filter(x => x.h.code != null && x.h.code >= 95);
+  hs.forEach(x => { if (st.some(z => Math.abs(z.h.t - x.h.t) <= 2 * HOUR)) x.c.l = "r"; });
   const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
-  const level = gs.length >= hs.length * 0.6 ? "g" : pool.length ? "y" : "r";
+  const level = gs.length >= hs.length * 0.6 && !st.length ? "g" : pool.length ? "y" : "r";
   const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
   const wins = [], ok = new Set(pool.map(x => x.h.t));
   [...pool].sort((a, b) => b.s - a.s).forEach(x => {
@@ -481,6 +485,11 @@ function iosHint() {
   if (!ios || standalone || store.get("hintOff", false)) return "";
   return `<div class="ios-hint fade" id="iosHint"><span style="font-size:22px">📲</span><div style="flex:1">ثبّت <b>تيار</b> على شاشتك: اضغط زر المشاركة <b>⬆️</b> في سفاري ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div><button id="hintX">✕</button></div>`;
 }
+// اللي يستخدم تيار بالعربي وجواله بلغة ثانية: نعرض عليه الإنجليزي مرة وحدة
+function langHint() {
+  if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || localStorage.getItem("tayar_lang")) return "";
+  return `<div class="ios-hint fade" id="langHint" dir="ltr"><span style="font-size:22px">🌐</span><div style="flex:1;text-align:left">Tayyar is now available in <b>English</b>.</div><button class="btn" id="langGo" style="width:auto;padding:8px 14px;font-size:14px">English</button><button id="langX">✕</button></div>`;
+}
 function banBanner(country) {
   const out = [];
   seasonsFor(country).forEach(s => {
@@ -510,7 +519,7 @@ function renderDay() {
   const dmax = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
   const davg = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const lbl = D.i === 0 ? "الحين" : far ? "أقصى اليوم" : "الساعة 7 الصبح";
-  let html = iosHint() + banBanner(S.loc.country);
+  let html = langHint() + iosHint() + banBanner(S.loc.country);
   if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ الطقس الحين من المصدر الاحتياطي (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>، <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>، بعد المعالجة). الهبّات تقديرية، والتوقعات لحد ${S.data.days.length} أيام.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">→ رجوع لليوم</button>`;
   html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
@@ -568,6 +577,7 @@ function renderDay() {
   html += `<p class="note" style="text-align:center">آخر تحديث: ${fmtDate(S.data.ts)} ${fmtT(S.data.ts)}${S.offline ? " • 📴 بدون إنترنت — آخر بيانات محفوظة" : ""}<br>تطبيق تيار — من إسماعيل الصبحي<br>المصدر: Open-Meteo / Copernicus • القراءات للاسترشاد وما تغني عن النشرات الرسمية</p>`;
   view.innerHTML = html;
   const hx = $("#iosHint button"); if (hx) hx.onclick = () => { store.set("hintOff", true); $("#iosHint").remove(); };
+  if ($("#langHint")) { $("#langGo").onclick = () => setLang("en"); $("#langX").onclick = () => { store.set("langHint", true); $("#langHint").remove(); }; }
   const bt = $("#backToday"); if (bt) bt.onclick = () => { S.dayIdx = 0; render(); };
   const hr = $("#hours .now"), hc = $("#hours"); if (hr && hc) hc.scrollLeft = hr.offsetLeft - hc.clientWidth / 2 + hr.clientWidth / 2;
 }
@@ -1355,7 +1365,7 @@ function showOnboarding() {
   const installHTML = which => which === "ios"
     ? `<b>آيفون (سفاري):</b><br>1. اضغط زر المشاركة <b>⬆️</b> تحت الشاشة<br>2. انزل واختر <b>«إضافة إلى الشاشة الرئيسية»</b><br>3. اضغط <b>«إضافة»</b> — وبيطلع لك تيار على الشاشة 🎉<br><span style="font-size:13px;opacity:.8">لازم تفتح الرابط من سفاري، مو من داخل الواتساب. إذا فتحته من الواتساب اضغط ⋯ ثم «فتح في سفاري».</span>`
     : `<b>أندرويد (كروم):</b><br>1. اضغط <b>⋮</b> فوق يمين الشاشة<br>2. اختر <b>«إضافة إلى الشاشة الرئيسية»</b> أو <b>«تثبيت التطبيق»</b><br>3. اضغط <b>«تثبيت»</b> 🎉${S.installEvt ? `<br><button class="btn" id="obInstall" style="margin-top:10px">ثبّت الحين</button>` : ""}`;
-  ob.innerHTML = `<button class="skip" id="obSkip">تخطي</button><div class="slides" id="obS">${SLIDES.map(s => `<div class="slide"><div class="art">${s.art}</div><h2>${s.t}</h2><p>${s.p}</p>
+  ob.innerHTML = `<button class="skip" id="obSkip">تخطي</button><button class="oblang" onclick="setLang('en')">🌐 English</button><div class="slides" id="obS">${SLIDES.map(s => `<div class="slide"><div class="art">${s.art}</div><h2>${s.t}</h2><p>${s.p}</p>
       ${s.steps ? `<div class="steps">${s.steps}</div>` : ""}
       ${s.install ? `<div class="tabsw"><button data-w="ios" class="${ios ? "on" : ""}">آيفون</button><button data-w="and" class="${ios ? "" : "on"}">أندرويد</button></div><div class="steps" id="obInst">${installHTML(ios ? "ios" : "and")}</div>` : ""}${s.after || ""}</div>`).join("")}</div>
     <div class="dots">${SLIDES.map(() => "<i></i>").join("")}</div><button class="btn" id="obNext">التالي</button>`;
