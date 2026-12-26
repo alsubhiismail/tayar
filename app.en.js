@@ -385,7 +385,7 @@ function castOf(D, loc, tides) {
   hs.forEach(x => { if (st.some(z => Math.abs(z.h.t - x.h.t) <= 2 * HOUR)) x.c.l = "r"; });
   const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
   const level = gs.length >= hs.length * 0.6 && !st.length ? "g" : pool.length ? "y" : "r";
-  const ans = level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length ? "Good at certain times ⚠️" : "Caution ⚠️";
+  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length && !st.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
   const wins = [], ok = new Set(pool.map(x => x.h.t));
   [...pool].sort((a, b) => b.s - a.s).forEach(x => {
     if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
@@ -401,6 +401,17 @@ function castOf(D, loc, tides) {
   if (hs.some(x => x.h.code != null && x.h.code >= 95)) warn = "Thunderstorms expected: never hold up a rod when lightning is near.";
   else if (wmax >= 0.5) warn = "Waves hit the shore hard. Stay away from rocks and the edge of the seawall, and never turn your back to the sea.";
   return { level, ans, wins: wins.sort((a, b) => a.from - b.from), t: H.t, wind: H.wind, wdir: H.wdir, sd, wave: H.wave, warn };
+}
+// «شاطئ ولا قارب؟»: اختيار الصياد يرتب شاشة اليوم وقائمة الأيام وصورة المشاركة
+const MODE = () => store.get("mode", null);
+window.setMode = m => { if (MODE() !== m) track("mode-" + m); store.set("mode", m); render(); window.scrollTo(0, 0); };
+const isFar = D => D.tier.c === "o" || D.tier.c === "x";
+const shoreOf = D => MODE() === "shore" && !isFar(D) ? castOf(D, S.loc, S.data.tides) : null;
+const shoreWhy = C => `Wind at ${fmtH(C.t)}: ${SR(C.wind)} ${SU()} ${C.sd}. Waves ${r1(C.wave)} m.`;
+function modeBar() {
+  const m = MODE(), b = (k, t) => `<button class="${m === k ? "on" : ""}" onclick="setMode('${k}')">${t}</button>`;
+  const bar = `<div class="modes">${b("shore", "🏖️ From shore")}${b("boat", "🚤 By boat")}</div>`;
+  return m ? bar : `<div class="card fade" id="modeAsk"><b style="font-size:17px">Where do you fish most?</b><p class="note" style="margin:4px 0 10px">We arrange the screen for your fishing. You can change it any time.</p>${bar}</div>`;
 }
 function bestWindows(hs) {
   const top = hs.filter(h => h.score >= 7);
@@ -520,21 +531,30 @@ function renderDay() {
   const dmax = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
   const davg = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const lbl = D.i === 0 ? "Now" : far ? "Day maximum" : "At 7 AM";
-  let html = langHint() + iosHint() + banBanner(S.loc.country);
+  let html = langHint() + iosHint() + banBanner(S.loc.country) + modeBar();
   if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ Weather is now from the backup source (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>, processed). Gusts are estimated, and the forecast covers up to ${S.data.days.length} days.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">← Back to today</button>`;
-  html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
+  const C = far ? null : castOf(D, S.loc, S.data.tides), shore = MODE() === "shore" && C;
+  if (MODE() === "shore" && !C) html += `<div class="card fade" id="noShore" style="font-size:14px;line-height:1.6">🏖️ The shore verdict ${far ? "is only for the first 5 days" : "does not cover this place or time"}, so this is the general sea verdict.</div>`;
+  if (shore) html += `<div class="verdict ${C.level} fade" id="shoreCard"><span class="tier">${D.tier.label}</span>
+    <div class="q">${title} • ${fmtDate(D.t0)} — Fishing from shore</div>
+    <div class="ans">${C.ans}</div>
+    ${C.wins.length ? `<div class="wins"><span>Best times:</span>${C.wins.map(b => `<b>${fmtT(b.from)} – ${fmtT(b.to)}${b.hi ? " • around high tide" : ""}</b>`).join("")}</div>` : ""}
+    <div class="why">${shoreWhy(C)}</div>
+    ${D.i === 0 && nextT.length ? `<div class="why" style="margin-top:4px">${nextT[0].hi ? "⬆️ Water is rising now (flood)" : "⬇️ Water is falling now (ebb)"} — ${nextT[0].hi ? "high tide" : "low tide"} at ${fmtT(nextT[0].t)}</div>` : ""}
+    ${C.warn ? `<div class="why" style="margin-top:8px">⚠️ ${C.warn}</div>` : ""}
+    ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}</div>`;
+  else html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "General trend" : "Should I go out?"}${V.span ? `<br><b style="font-size:13px">⏱️ ${V.span}</b>` : ""}</div>
     <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ By boat from the harbour: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ Launching from the beach: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">The verdict is for small boats up to 27 ft. Bigger boats can handle more.</div>` : ""}</div>`;
   if (!far) {
-    html += `<div class="card fade"><h3>Fish activity index <span class="note">${lbl}</span></h3><div class="gauge">
+    html += `<div class="card fade" id="actCard"><h3>Fish activity index <span class="note">${lbl}</span></h3><div class="gauge">
       <div class="ring" style="--p:${h.score * 10}"><div>${h.score}<small>of 10</small></div></div>
-      <div><div class="note" style="margin-bottom:4px">Best times ${D.i === 0 ? "today" : "this day"}:</div>
+      <div><div class="note" style="margin-bottom:4px">${shore ? "Fish most active" : D.i === 0 ? "Best times today" : "Best times this day"}:</div>
       ${D.best.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)} • ${b.max}</span>`).join("")}</div></div></div>`;
   }
-  const C = far ? null : castOf(D, S.loc, S.data.tides);
-  if (C) html += `<div class="card fade" id="castCard"><h3>🎣 Shore casting <span class="castv ${C.level}">${C.ans}</span></h3>
+  if (C && !shore) html += `<div class="card fade" id="castCard"><h3>🎣 Shore casting <span class="castv ${C.level}">${C.ans}</span></h3>
     ${C.wins.length ? `<div class="note" style="margin-bottom:4px">Best times:</div>${C.wins.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)}${b.hi ? " • around high tide" : ""}</span>`).join("")}` : ""}
     <div class="row"><span>💨 Wind at ${fmtH(C.t)}</span><span>${SR(C.wind)} ${SU()} <span class="m">${C.sd}</span></span></div>
     <div class="row"><span>🌊 Waves</span><span>${r1(C.wave)} m</span></div>
@@ -561,11 +581,12 @@ function renderDay() {
     <div class="tile"><div class="k">📉 Pressure</div><div class="v">${tileVal(H.press, "hPa")}</div><div class="d">${!far && h.dp3 != null ? (h.dp3 < -0.5 ? "falling ↓" : h.dp3 > 0.5 ? "rising ↑" : "steady") : ""}</div></div>
   </div></div>`;
   if (!far) {
-    html += `<div class="card fade"><h3>Tide and current <span class="note">${D.tides.length ? "" : "not available"}</span></h3>${chartSVG(D)}
+    html += `<div class="card fade" id="tideCard"><h3>Tide and current <span class="note">${D.tides.length ? "" : "not available"}</span></h3>${chartSVG(D)}
       <div class="legend"><span style="--c:var(--teal)">Sea level</span><span style="--c:var(--sand)">Current speed</span></div>
       ${D.tides.map(x => `<div class="row"><span>${x.hi ? "⬆️ High tide" : "⬇️ Low tide"}</span><span>${fmtT(x.t)} <span class="m">(${x.v >= 0 ? "+" : ""}${x.v.toFixed(2)} m vs average)</span></span></div>`).join("")}
       ${D.i === 0 && nextT.length ? `<p class="note" style="margin:8px 0 0"><b style="color:var(--teal)">${nextT[0].hi ? "⬆️ Water is rising now (flood)" : "⬇️ Water is falling now (ebb)"}</b> — ${nextT[0].hi ? "high tide" : "low tide"} at ${fmtT(nextT[0].t)}</p>` : ""}
       <p class="note" style="margin:6px 0 0">The number is the sea height compared with its average level: positive is high water, negative is low water. Fishing is best at mid-flood and mid-ebb, when the water is moving.</p></div>`;
+    if (shore) html += `<div class="card fade" id="boatCard"><h3>🚤 If you go by boat <span class="castv ${vt}">${V.ans}</span></h3>${V.launch ? `<div class="row"><span>⚓ From the harbour</span><b>${V.launch.harbor.t}</b></div><div class="row"><span>🏖️ Launching from the beach</span><b>${V.launch.beach.t}</b></div>` : ""}<div style="font-size:14px;line-height:1.6;margin-top:6px">${esc(V.why)}</div></div>`;
     html += `<div class="card fade"><h3>Hour by hour</h3><div class="hours" id="hours">${D.hours.map(x => {
       const isNow = D.i === 0 && Date.now() >= x.t && Date.now() < x.t + HOUR;
       return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span>${wxInfo(x.code, x.t).i} ${x.temp != null ? Math.round(x.temp) + "°" : ""}</span><br><span class="note">${x.wind != null ? SR(x.wind) + (KMH() ? "km/h" : "kn") : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "m" : ""}</span></div>`;
@@ -577,6 +598,7 @@ function renderDay() {
     <a href="https://alsubhiismail.github.io/samak/" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span style="font-size:30px">📸</span><span style="flex:1"><b>“Saydati” app</b><br><span class="note">Photograph your catch to get its name and details (Arabic)</span></span><span style="font-size:20px">›</span></a>`;
   html += `<p class="note" style="text-align:center">Last update: ${fmtDate(S.data.ts)} ${fmtT(S.data.ts)}${S.offline ? " • 📴 Offline — last saved data" : ""}<br>Tayyar app — by Ismail Al Subhi<br>Source: Open-Meteo / Copernicus • Readings are for guidance and do not replace official bulletins</p>`;
   view.innerHTML = html;
+  if (shore && $("#tideCard") && $("#actCard")) $("#actCard").after($("#tideCard"));
   const hx = $("#iosHint button"); if (hx) hx.onclick = () => { store.set("hintOff", true); $("#iosHint").remove(); };
   if ($("#langHint")) { $("#langGo").onclick = () => setLang("en"); $("#langX").onclick = () => { store.set("langHint", true); $("#langHint").remove(); }; }
   const bt = $("#backToday"); if (bt) bt.onclick = () => { S.dayIdx = 0; render(); };
@@ -611,13 +633,13 @@ function chartSVG(D) {
 function renderDays() {
   view.innerHTML = `<p class="note" style="margin:0 0 10px">Tap any day for details. The badge shows how reliable the forecast is.</p>` +
     S.data.days.map(d => {
-      const col = { g: "var(--green)", y: "var(--yellow)", r: "var(--red)", x: "var(--grey)" }[d.verdict.level];
+      const sh = shoreOf(d), col = { g: "var(--green)", y: "var(--yellow)", r: "var(--red)", x: "var(--grey)" }[sh ? sh.level : d.verdict.level];
       const far = d.tier.c === "o" || d.tier.c === "x";
       const ws = d.hours.map(h => h.wind).filter(v => v != null), wv = d.hours.map(h => h.wave).filter(v => v != null);
       return `<button class="day fade" data-i="${d.i}"><div class="dt"><b>${d.i === 0 ? "Today" : d.i === 1 ? "Tomorrow" : fmtDay(d.t0)}</b><span>${fmtDate(d.t0)}</span></div>
         <span class="dot" style="background:${col}"></span>
-        <div class="mid"><b>${esc(d.verdict.ans)}</b><br>${(() => { const tt = d.hours.map(h => h.temp).filter(v => v != null); const cc = d.hours.filter(h => { const hh = new Date(h.t).getHours(); return hh >= 8 && hh <= 17; }).map(h => h.code).filter(v => v != null); return (cc.length ? wxInfo(Math.max(...cc), d.t0 + 12 * HOUR).i + " " : "") + (tt.length ? Math.round(Math.max(...tt)) + "°/" + Math.round(Math.min(...tt)) + "° • " : ""); })()}wind up to ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • waves ${r1(Math.max(...wv))} m` : ""} • ${d.astro.moon.emoji}
-        ${!far && d.best[0] ? `<br>Best time ${fmtT(d.best[0].from)}` : ""}</div>
+        <div class="mid"><b>${sh ? "🏖️ " + sh.ans : esc(d.verdict.ans)}</b><br>${(() => { const tt = d.hours.map(h => h.temp).filter(v => v != null); const cc = d.hours.filter(h => { const hh = new Date(h.t).getHours(); return hh >= 8 && hh <= 17; }).map(h => h.code).filter(v => v != null); return (cc.length ? wxInfo(Math.max(...cc), d.t0 + 12 * HOUR).i + " " : "") + (tt.length ? Math.round(Math.max(...tt)) + "°/" + Math.round(Math.min(...tt)) + "° • " : ""); })()}wind up to ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • waves ${r1(Math.max(...wv))} m` : ""} • ${d.astro.moon.emoji}
+        ${!far && d.best[0] ? `<br>Best time ${fmtT(sh && sh.wins[0] ? sh.wins[0].from : d.best[0].from)}` : ""}</div>
         <div style="display:flex;flex-direction:column;align-items:center;gap:4px">${far ? "" : `<span class="score">${d.maxScore}</span>`}<span class="badge b-${d.tier.c}">${d.tier.label}</span></div></button>`;
     }).join("") + `<p class="note" style="text-align:center;margin-top:12px">Beyond 16 days: use <b>Plan 🌙</b> for moon data and the best days on any date.</p>`;
   view.querySelectorAll(".day").forEach(b => b.onclick = () => { S.dayIdx = +b.dataset.i; setTab("today"); });
@@ -1301,7 +1323,8 @@ async function load() {
 async function shareCard() {
   track("share");
   if (!S.data || !S.loc) return toast("Choose a location first");
-  const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), V = D.verdict;
+  const D = S.data.days[S.dayIdx] || S.data.days[0], h = nowHour(D), C = shoreOf(D);
+  const V = C ? { ans: "From shore: " + C.ans, why: shoreWhy(C) + (C.warn ? " ⚠️ " + C.warn : ""), level: C.level } : D.verdict;
   // اللي توصله الصورة ما يعرف وين «موقعي الحالي»، فنكتب أقرب مكان معروف
   const place = N(S.loc.name === "موقعي الحالي" && S.loc.sub ? S.loc.sub.split(" • ")[0] : S.loc.name);
   const cv = document.createElement("canvas"); cv.width = 1080;
@@ -1331,7 +1354,7 @@ async function shareCard() {
   });
   x.fillStyle = "#f4d58d"; x.font = F(700, 36); x.fillText("🎣 Best times:", 80, 1060);
   x.fillStyle = "#eaf4ff"; x.font = F(500, 34);
-  x.fillText(D.best.map(b => `${fmtT(b.from)}–${fmtT(b.to)}`).join("   •   "), 80, 1115);
+  x.fillText((C && C.wins.length ? C.wins : D.best).map(b => `${fmtT(b.from)}–${fmtT(b.to)}`).join("   •   "), 80, 1115);
   const tt = D.tides.slice(0, 4).map(t => `${t.hi ? "High" : "Low"} ${fmtT(t.t)}`).join("  •  ");
   if (tt) { x.fillStyle = "#8fb0cf"; x.font = F(500, 30); x.fillText("🌊 " + tt, 80, 1170); }
   x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.textAlign = "center"; x.fillText("Tayyar — sea conditions, current and fish activity", 540, 1262); x.fillStyle = "#f4d58d"; x.font = F(700, 32); x.fillText("Ismail Al Subhi", 400, 1312); x.direction = "ltr"; x.fillStyle = "#19d3c5"; x.font = F(700, 30); x.fillText("@alsubhi_ismail", 680, 1312); x.restore();

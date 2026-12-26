@@ -83,7 +83,7 @@ far ? "الاتجاه العام" : "أطلع ولا لا؟" ⇒ far ? "General 
 الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر. ⇒ The verdict is for small boats up to 27 ft. Bigger boats can handle more.
 مؤشر نشاط الأسماك ⇒ Fish activity index
 <small>من 10</small> ⇒ <small>of 10</small>
-أفضل أوقات ${D.i === 0 ? "اليوم" : "هذا اليوم"}: ⇒ Best times ${D.i === 0 ? "today" : "this day"}:
+"أعلى نشاط للسمك" : D.i === 0 ? "أفضل أوقات اليوم" : "أفضل أوقات هذا اليوم" ⇒ "Fish most active" : D.i === 0 ? "Best times today" : "Best times this day"
 🎣 الكاستنج من الشاطئ ⇒ 🎣 Shore casting
 أنسب الأوقات: ⇒ Best times:
 " • حول المد العالي" ⇒ " • around high tide"
@@ -147,7 +147,6 @@ r1(x.wave) + "م" ⇒ r1(x.wave) + "m"
 اضغط على أي يوم لتفاصيله. الشارة توضح مدى دقة التوقع. ⇒ Tap any day for details. The badge shows how reliable the forecast is.
 d.i === 0 ? "اليوم" : d.i === 1 ? "باكر" : fmtDay(d.t0) ⇒ d.i === 0 ? "Today" : d.i === 1 ? "Tomorrow" : fmtDay(d.t0)
 ريح حتى ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • موج ${r1(Math.max(...wv))} م` : ""} ⇒ wind up to ${ws.length ? SR(Math.max(...ws)) : "-"} ${SU()}${wv.length ? ` • waves ${r1(Math.max(...wv))} m` : ""}
-<br>أفضل وقت ${fmtT(d.best[0].from)} ⇒ <br>Best time ${fmtT(d.best[0].from)}
 بعد 16 يوم: استخدم <b>التخطيط 🌙</b> لحسابات القمر وأفضل الأيام لأي تاريخ. ⇒ Beyond 16 days: use <b>Plan 🌙</b> for moon data and the best days on any date.
 style = "بطيء (Slow Jigging)"; shape = "جيج عريض وقصير يرفرف وهو نازل" ⇒ style = "Slow jigging"; shape = "Wide, short jig that flutters as it falls"
 style = "متوسط — بين البطيء والسريع"; shape = "جيج متوسط الطول" ⇒ style = "Medium — between slow and fast"; shape = "Medium-length jig"
@@ -337,3 +336,14 @@ s.style.transform = `translateX(${i * 100}%)` ⇒ s.style.transform = `translate
 go(i + (dx > 0 ? 1 : -1)) ⇒ go(i + (dx > 0 ? -1 : 1))
 if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || localStorage.getItem("tayar_lang")) return ""; ⇒ return "";
 ?"مشاركة حالة البحر" ⇒ "Share sea conditions"
+🏖️ من الشاطئ")}${b("boat", "🚤 من القارب")} ⇒ 🏖️ From shore")}${b("boat", "🚤 By boat")}
+من وين تصيد أكثر؟ ⇒ Where do you fish most?
+نرتب لك الشاشة على صيدك، وتقدر تغيرها في أي وقت. ⇒ We arrange the screen for your fishing. You can change it any time.
+`الريح الساعة ${fmtH(C.t)}: ${SR(C.wind)} ${SU()} ${C.sd}. الموج ${r1(C.wave)} م.` ⇒ `Wind at ${fmtH(C.t)}: ${SR(C.wind)} ${SU()} ${C.sd}. Waves ${r1(C.wave)} m.`
+🏖️ حكم الشاطئ ${far ? "يطلع للأيام الخمسة الأولى بس" : "ما يغطي هالمكان أو هالوقت"}، فهذا حكم البحر العام. ⇒ 🏖️ The shore verdict ${far ? "is only for the first 5 days" : "does not cover this place or time"}, so this is the general sea verdict.
+— الصيد من الشاطئ</div> ⇒ — Fishing from shore</div>
+🚤 وإذا بتطلع بالقارب ⇒ 🚤 If you go by boat
+<span>⚓ من المرفأ</span> ⇒ <span>⚓ From the harbour</span>
+<span>🏖️ إنزال القارب من الشاطئ</span> ⇒ <span>🏖️ Launching from the beach</span>
+"من الشاطئ: " + C.ans ⇒ "From shore: " + C.ans
+<br>أفضل وقت ${fmtT(sh && ⇒ <br>Best time ${fmtT(sh &&
