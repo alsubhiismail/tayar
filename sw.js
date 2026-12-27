@@ -1,5 +1,5 @@
 // تيار — يحفظ ملفات التطبيق عشان يفتح بدون إنترنت (البيانات تنحفظ داخل التطبيق)
-const CACHE = "tayar-v15.1";
+const CACHE = "tayar-v15.2";
 const SHELL = ["./", "index.html", "lang.js", "app.js", "spots.js", "seasons.js", "app.en.js", "names.en.js", "seasons.en.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -224,7 +224,8 @@ function build(raw, loc) {
     const den = a - 2 * b + c, off = den ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0;
     const t = hours[i].t + off * HOUR, v = b - 0.25 * (a - c) * off;
     if (tides.length && Math.abs(tides[tides.length - 1].v - v) < 0.03) continue;
-    tides.push({ t, v, hi });
+    // قيمة كل ساعة في المصدر تمثل متوسطها، فوقت القمة في نص الساعة (مقارنة بجداول مسقط والبحرين والكويت)
+    tides.push({ t: t + HOUR / 2, v, hi });
   }
   // الأيام
   const today = dayStart(Date.now());
