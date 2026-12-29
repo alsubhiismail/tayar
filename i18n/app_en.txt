@@ -347,3 +347,8 @@ if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || l
 <span>🏖️ إنزال القارب من الشاطئ</span> ⇒ <span>🏖️ Launching from the beach</span>
 "من الشاطئ: " + C.ans ⇒ "From shore: " + C.ans
 <br>أفضل وقت ${fmtT(sh && ⇒ <br>Best time ${fmtT(sh &&
+الأيام الجاية <button ⇒ Coming days <button
+كل الـ16 يوم</button> ⇒ All 16 days</button>
+<small> م</small> ⇒ <small> m</small>
+أعلى ريح وأعلى موج في اليوم. اضغط على اليوم لتفاصيله. ⇒ Highest wind and waves of the day. Tap a day for details.
+<b>${d.i === 1 ? "باكر" : fmtDay(d.t0)}</b><i ⇒ <b>${new Date(d.t0).toLocaleDateString(LOC, { weekday: "short" })}</b><i

@@ -522,6 +522,18 @@ function arrow(deg, from) { // from=true: اتجاه الريح (من) — ال�
   const r = from ? deg + 180 : deg;
   return `<span class="arrow" style="transform:rotate(${r}deg)">⬆</span>`;
 }
+// الأيام الخمسة الجاية تحت حكم اليوم، عشان اللي سفرته أيام ما يضيع عنها
+window.openDays = () => setTab("days");
+window.openDay = i => { S.dayIdx = i; track("strip-day"); setTab("today"); window.scrollTo(0, 0); };
+function nextDays() {
+  const ds = S.data.days.slice(1, 6); if (ds.length < 2) return "";
+  const mx = (d, k) => { const v = d.hours.map(h => h[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
+  return `<div class="card fade" id="nextDays"><h3>Coming days <button class="unitbtn" onclick="openDays()">All 16 days</button></h3><div class="nd">${ds.map(d => {
+    const sh = shoreOf(d), lv = sh ? sh.level : d.verdict.level;
+    const w = mx(d, "wind"), v = mx(d, "wave");
+    return `<button onclick="openDay(${d.i})"><b>${new Date(d.t0).toLocaleDateString(LOC, { weekday: "short" })}</b><i style="background:${{ g: "var(--green)", y: "var(--yellow)", r: "var(--red)", x: "var(--grey)" }[lv]}"></i><span>${w == null ? "—" : SR(w)}<small> ${SU()}</small></span><span>${v == null ? "—" : r1(v)}<small> m</small></span></button>`; }).join("")}</div>
+    <div class="note" style="font-size:12px;margin-top:8px">Highest wind and waves of the day. Tap a day for details.</div></div>`;
+}
 function renderDay() {
   const D = S.data.days[S.dayIdx] || S.data.days[0];
   const h = nowHour(D), V = D.verdict, A = D.astro, far = D.tier.c === "o" || D.tier.c === "x";
@@ -550,7 +562,8 @@ function renderDay() {
     <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ By boat from the harbour: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ Launching from the beach: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
     ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">The verdict is for small boats up to 27 ft. Bigger boats can handle more.</div>` : ""}</div>`;
   if (!far) {
-    html += `<div class="card fade" id="actCard"><h3>Fish activity index <span class="note">${lbl}</span></h3><div class="gauge">
+    if (D.i === 0) html += nextDays();
+  html += `<div class="card fade" id="actCard"><h3>Fish activity index <span class="note">${lbl}</span></h3><div class="gauge">
       <div class="ring" style="--p:${h.score * 10}"><div>${h.score}<small>of 10</small></div></div>
       <div><div class="note" style="margin-bottom:4px">${shore ? "Fish most active" : D.i === 0 ? "Best times today" : "Best times this day"}:</div>
       ${D.best.map(b => `<span class="pill">${fmtT(b.from)} – ${fmtT(b.to)} • ${b.max}</span>`).join("")}</div></div></div>`;

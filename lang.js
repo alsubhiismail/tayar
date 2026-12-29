@@ -6,7 +6,7 @@
     var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "ar"];
     l = old || [].some.call(ls, function (x) { return /^ar/i.test(x); }) ? "ar" : "en";
   }
-  var en = window.TAYAR_EN = l === "en", v = "?v=19.2";
+  var en = window.TAYAR_EN = l === "en", v = "?v=19.3";
   if (en) {
     var d = document.documentElement; d.lang = "en"; d.dir = "ltr";
     var T = { today: "Today", days: "16 days", jig: "Jig", depth: "Depth", seasons: "Seasons", plan: "Plan" };
