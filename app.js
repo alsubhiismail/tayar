@@ -379,9 +379,12 @@ function castOf(D, loc, tides) {
   if (!hs.length) return null;
   const his = tides.filter(t => t.hi);
   hs.forEach(x => { x.hi = his.find(t => Math.abs(t.t - x.h.t) <= 2 * HOUR); x.s = x.h.score + (x.hi ? 1.5 : 0); });
+  // ساعتين قبل العاصفة الرعدية وبعدها خطر على الشاطئ بعد، وما نقول «زين» في يوم فيه برق
+  const st = hs.filter(x => x.h.code != null && x.h.code >= 95);
+  hs.forEach(x => { if (st.some(z => Math.abs(z.h.t - x.h.t) <= 2 * HOUR)) x.c.l = "r"; });
   const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
-  const level = gs.length >= hs.length * 0.6 ? "g" : pool.length ? "y" : "r";
-  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
+  const level = gs.length >= hs.length * 0.6 && !st.length ? "g" : pool.length ? "y" : "r";
+  const ans = level === "g" ? "زين ✅" : level === "r" ? "لا تروح ⛔" : gs.length && !st.length ? "زين في أوقات محددة ⚠️" : "بحذر ⚠️";
   const wins = [], ok = new Set(pool.map(x => x.h.t));
   [...pool].sort((a, b) => b.s - a.s).forEach(x => {
     if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
