@@ -534,6 +534,8 @@ function nextDays() {
     return `<button onclick="openDay(${d.i})"><b>${new Date(d.t0).toLocaleDateString(LOC, { weekday: "short" })}</b><i style="background:${{ g: "var(--green)", y: "var(--yellow)", r: "var(--red)", x: "var(--grey)" }[lv]}"></i><span>${w == null ? "—" : SR(w)}<small> ${SU()}</small></span><span>${v == null ? "—" : r1(v)}<small> m</small></span></button>`; }).join("")}</div>
     <div class="note" style="font-size:12px;margin-top:8px">Highest wind and waves of the day. Tap a day for details.</div></div>`;
 }
+// الوقت بين موجات السويل، وما له معنى إذا السويل شبه معدوم
+const swT = h => h.swellper != null && h.swell >= 0.1 ? Math.round(h.swellper) : null;
 function renderDay() {
   const D = S.data.days[S.dayIdx] || S.data.days[0];
   const h = nowHour(D), V = D.verdict, A = D.astro, far = D.tier.c === "o" || D.tier.c === "x";
@@ -587,7 +589,7 @@ function renderDay() {
     <div class="tile"><div class="k">💨 Wind</div><div class="v">${tileVal(SV(H.wind), SU())}</div><div class="d">${H.wdir != null ? arrow(H.wdir, true) + " from the " + dirName(H.wdir) : ""}</div></div>
     <div class="tile"><div class="k">🌬️ Gusts</div><div class="v">${tileVal(SV(H.gust), SU())}</div><div class="d">${H.gust > 22 ? "Strong — be careful" : S.data.met && H.gust != null ? "Estimated" : ""}</div></div>
     <div class="tile"><div class="k">🌊 Waves</div><div class="v">${tileVal(H.wave, "m", 1)}</div><div class="d">${!far && h.waveper ? "every " + Math.round(h.waveper) + " seconds" : ""}</div></div>
-    <div class="tile"><div class="k">〰️ Swell</div><div class="v">${tileVal(H.swell, "m", 1)}</div><div class="d">${!far && h.swelldir != null ? "from the " + dirName(h.swelldir) : ""}</div></div>
+    <div class="tile"><div class="k">〰️ Swell</div><div class="v">${tileVal(H.swell, "m", 1)}</div><div class="d">${!far && h.swelldir != null ? "from the " + dirName(h.swelldir) : ""}${!far && swT(h) ? "<br>every " + swT(h) + " seconds" : ""}</div></div>
     <div class="tile" style="grid-column:span 2;background:linear-gradient(135deg,#0f4a5c,#123a60)"><div class="k">🧭 Current</div>
       <div class="v">${H.cur == null ? `<span class="note">Not available for this day</span>` : `${SC(H.cur)}<small>${SU()}</small> <span style="font-size:15px;margin-left:8px">${curDesc(H.cur)}</span>`}</div>
       <div class="d">${H.cdir != null && H.cur != null ? arrow(H.cdir, false) + " towards the " + dirName(H.cdir) : ""}${!far && h.cur != null && h.wind != null && h.cur > 0.8 && h.wind > 14 ? " • ⚠️ The boat will drift fast and the line will slant" : ""}</div></div>
@@ -603,8 +605,8 @@ function renderDay() {
     if (shore) html += `<div class="card fade" id="boatCard"><h3>🚤 If you go by boat <span class="castv ${vt}">${V.ans}</span></h3>${V.launch ? `<div class="row"><span>⚓ From the harbour</span><b>${V.launch.harbor.t}</b></div><div class="row"><span>🏖️ Launching from the beach</span><b>${V.launch.beach.t}</b></div>` : ""}<div style="font-size:14px;line-height:1.6;margin-top:6px">${esc(V.why)}</div></div>`;
     html += `<div class="card fade"><h3>Hour by hour</h3><div class="hours" id="hours">${D.hours.map(x => {
       const isNow = D.i === 0 && Date.now() >= x.t && Date.now() < x.t + HOUR;
-      return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span>${wxInfo(x.code, x.t).i} ${x.temp != null ? Math.round(x.temp) + "°" : ""}</span><br><span class="note">${x.wind != null ? SR(x.wind) + (KMH() ? "km/h" : "kn") : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "m" : ""}</span></div>`;
-    }).join("")}</div></div>`;
+      return `<div class="hr ${isNow ? "now" : ""}"><span>${fmtH(x.t)}</span><div class="bar"><i style="height:${Math.max(4, x.score * 4.6)}px"></i></div><b>${x.score}</b><span>${wxInfo(x.code, x.t).i} ${x.temp != null ? Math.round(x.temp) + "°" : ""}</span><br><span class="note">${x.wind != null ? SR(x.wind) + (KMH() ? "km/h" : "kn") : ""}</span><br><span class="note">${x.wave != null ? r1(x.wave) + "m" : ""}</span>${swT(x) ? `<br><span class="note">〰️${swT(x)}s</span>` : ""}</div>`;
+    }).join("")}</div>${D.hours.some(swT) ? `<div class="note" style="font-size:12px;margin-top:8px">〰️ Time between swell waves, in seconds.</div>` : ""}</div>`;
   }
   html += astroCard(A);
   html += `<a href="https://instagram.com/alsubhi_ismail" target="_blank" rel="noopener" class="card fade" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;background:linear-gradient(135deg,#3b1f5c,#7a1f4f 55%,#b8571f)"><span style="font-size:34px">🎣</span><span style="flex:1"><b style="font-size:17px">Ismail Al Subhi</b> <span style="font-size:13px;opacity:.9"><bdi dir="ltr">@alsubhi_ismail</bdi></span><br><span style="font-size:13px;opacity:.95">Learn fishing from zero to pro — follow me on Instagram</span></span><span style="font-size:20px">›</span></a>
