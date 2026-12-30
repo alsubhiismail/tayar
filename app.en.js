@@ -592,7 +592,7 @@ function renderDay() {
     <div class="tile"><div class="k">〰️ Swell</div><div class="v">${tileVal(H.swell, "m", 1)}</div><div class="d">${!far && h.swelldir != null ? "from the " + dirName(h.swelldir) : ""}${!far && swT(h) ? "<br>every " + swT(h) + " seconds" : ""}</div></div>
     <div class="tile" style="grid-column:span 2;background:linear-gradient(135deg,#0f4a5c,#123a60)"><div class="k">🧭 Current</div>
       <div class="v">${H.cur == null ? `<span class="note">Not available for this day</span>` : `${SC(H.cur)}<small>${SU()}</small> <span style="font-size:15px;margin-left:8px">${curDesc(H.cur)}</span>`}</div>
-      <div class="d">${H.cdir != null && H.cur != null ? arrow(H.cdir, false) + " towards the " + dirName(H.cdir) : ""}${!far && h.cur != null && h.wind != null && h.cur > 0.8 && h.wind > 14 ? " • ⚠️ The boat will drift fast and the line will slant" : ""}</div></div>
+      <div class="d">${H.cdir != null && H.cur != null ? arrow(H.cdir, false) + " towards the " + dirName(H.cdir) : ""}${!far && h.cur != null && h.wind != null && h.cur > 0.8 && h.wind > 14 ? " • ⚠️ The boat will drift fast and the line will slant" : ""}</div>${H.cur != null ? `<div class="note" style="font-size:12px;margin-top:4px">An estimate. It can be stronger near the coast.</div>` : ""}</div>
     <div class="tile"><div class="k">🌡️ Water temp.</div><div class="v">${tileVal(H.sst, "°C", 1)}</div></div>
     <div class="tile"><div class="k">📉 Pressure</div><div class="v">${tileVal(H.press, "hPa")}</div><div class="d">${!far && h.dp3 != null ? (h.dp3 < -0.5 ? "falling ↓" : h.dp3 > 0.5 ? "rising ↑" : "steady") : ""}</div></div>
   </div></div>`;

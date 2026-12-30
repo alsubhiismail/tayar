@@ -355,3 +355,4 @@ if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || l
 "<br>كل " + swT(h) + " ثانية" ⇒ "<br>every " + swT(h) + " seconds"
 〰️${swT(x)}ث</span> ⇒ 〰️${swT(x)}s</span>
 〰️ الوقت بين موجات السويل بالثواني. ⇒ 〰️ Time between swell waves, in seconds.
+تقديري، وقرب الساحل ممكن يكون أقوى. ⇒ An estimate. It can be stronger near the coast.

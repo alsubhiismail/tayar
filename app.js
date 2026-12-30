@@ -591,7 +591,7 @@ function renderDay() {
     <div class="tile"><div class="k">〰️ السويل</div><div class="v">${tileVal(H.swell, "م", 1)}</div><div class="d">${!far && h.swelldir != null ? "من " + dirName(h.swelldir) : ""}${!far && swT(h) ? "<br>كل " + swT(h) + " ثانية" : ""}</div></div>
     <div class="tile" style="grid-column:span 2;background:linear-gradient(135deg,#0f4a5c,#123a60)"><div class="k">🧭 التيار</div>
       <div class="v">${H.cur == null ? `<span class="note">غير متوفر لهذا اليوم</span>` : `${SC(H.cur)}<small>${SU()}</small> <span style="font-size:15px;margin-right:8px">${curDesc(H.cur)}</span>`}</div>
-      <div class="d">${H.cdir != null && H.cur != null ? arrow(H.cdir, false) + " باتجاه " + dirName(H.cdir) : ""}${!far && h.cur != null && h.wind != null && h.cur > 0.8 && h.wind > 14 ? " • ⚠️ القارب بينجرف بسرعة والخيط بيميل" : ""}</div></div>
+      <div class="d">${H.cdir != null && H.cur != null ? arrow(H.cdir, false) + " باتجاه " + dirName(H.cdir) : ""}${!far && h.cur != null && h.wind != null && h.cur > 0.8 && h.wind > 14 ? " • ⚠️ القارب بينجرف بسرعة والخيط بيميل" : ""}</div>${H.cur != null ? `<div class="note" style="font-size:12px;margin-top:4px">تقديري، وقرب الساحل ممكن يكون أقوى.</div>` : ""}</div>
     <div class="tile"><div class="k">🌡️ حرارة الماء</div><div class="v">${tileVal(H.sst, "°م", 1)}</div></div>
     <div class="tile"><div class="k">📉 الضغط</div><div class="v">${tileVal(H.press, "hPa")}</div><div class="d">${!far && h.dp3 != null ? (h.dp3 < -0.5 ? "ينزل ↓" : h.dp3 > 0.5 ? "يرتفع ↑" : "ثابت") : ""}</div></div>
   </div></div>`;
