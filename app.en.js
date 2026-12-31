@@ -385,8 +385,9 @@ function castOf(D, loc, tides) {
   const st = hs.filter(x => x.h.code != null && x.h.code >= 95);
   hs.forEach(x => { if (st.some(z => Math.abs(z.h.t - x.h.t) <= 2 * HOUR)) x.c.l = "r"; });
   const gs = hs.filter(x => x.c.l === "g"), ys = hs.filter(x => x.c.l === "y"), pool = gs.length ? gs : ys;
-  const level = gs.length >= hs.length * 0.6 && !st.length ? "g" : pool.length ? "y" : "r";
-  const ans = level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length && !st.length ? "Good at certain times ⚠️" : "Caution ⚠️";
+  const al = alertsOn(loc.country, Math.max(D.t0, Date.now()), D.t0 + DAY).some(x => x.sea);
+  const level = gs.length >= hs.length * 0.6 && !st.length && !al ? "g" : pool.length ? "y" : "r";
+  const ans = level === "g" ? "Good ✅" : level === "r" ? "Don't go ⛔" : gs.length && !st.length && !al ? "Good at certain times ⚠️" : "Caution ⚠️";
   const wins = [], ok = new Set(pool.map(x => x.h.t));
   [...pool].sort((a, b) => b.s - a.s).forEach(x => {
     if (wins.length >= 2 || wins.some(w => x.h.t > w.from - 3 * HOUR && x.h.t < w.to + 2 * HOUR)) return;
@@ -472,6 +473,7 @@ function renderHeader() {
   const st = $("#btnStar"); st.textContent = fav ? "★" : "☆"; st.classList.toggle("on", !!fav);
 }
 function render() {
+  capAlerts();
   renderHeader();
   if (S.tab === "seasons") return renderSeasons();
   if (S.tab === "depth") return renderDepth();
@@ -502,6 +504,34 @@ function iosHint() {
 function langHint() {
   return "";
   return `<div class="ios-hint fade" id="langHint" dir="ltr"><span style="font-size:22px">🌐</span><div style="flex:1;text-align:left">Tayyar is now available in <b>English</b>.</div><button class="btn" id="langGo" style="width:auto;padding:8px 14px;font-size:14px">English</button><button id="langX">✕</button></div>`;
+}
+// التحذيرات الرسمية: ملف واحد على موقع تيار نحدثه لما تصدر الجهة تحذير (بنصها)، ويختفي لحاله بعد وقته
+const ALERTS_URL = location.hostname === "alsubhiismail.github.io" || /^(localhost|127\.)/.test(location.hostname) && !window.Capacitor ? "alerts.json" : "https://alsubhiismail.github.io/tayar/alerts.json";
+const alertsOn = (country, a, b) => (S.alerts || []).filter(x => (x.countries || []).includes(country) && Date.parse(x.from) < b && Date.parse(x.until) > a);
+async function loadAlerts() {
+  try {
+    const r = await fetch(ALERTS_URL, { cache: "no-store" }), j = await r.json();
+    if (!Array.isArray(j)) return;
+    const old = JSON.stringify(S.alerts || []); S.alerts = j; store.set("alerts", j);
+    if (JSON.stringify(j) !== old && S.data && (S.tab === "today" || S.tab === "days")) render();
+  } catch (e) {}
+}
+// يوم فيه تحذير رسمي للبحر: الحكم ما يطلع «اطلع ✅» حتى لو التوقع هادي
+function capAlerts() {
+  if (!S.data || !S.loc) return;
+  S.data.days.forEach(d => {
+    const v = d.verdict0 || (d.verdict0 = d.verdict);
+    const on = alertsOn(S.loc.country, Math.max(d.t0, Date.now()), d.t0 + DAY).some(x => x.sea);
+    if (!on || v.trend || v.level === "x") { d.verdict = v; return; }
+    const why = "An official warning is in force on this day, so take care. Our forecast: " + v.why;
+    if (v.level === "r") { d.verdict = { ...v, why }; return; }
+    const cap = o => o && o.l === "g" ? { ...o, l: "y", t: "Caution ⚠️" } : o;
+    d.verdict = { ...v, why, level: "y", ans: v.level === "g" || /✅/.test(v.ans) ? "Go with caution ⚠️" + (/early view/.test(v.ans) ? " (early view)" : "") : v.ans, launch: v.launch ? { ...v.launch, harbor: cap(v.launch.harbor), beach: cap(v.launch.beach) } : v.launch };
+  });
+}
+function alertBanner(country) {
+  const D = S.data.days[S.dayIdx], a = D.i === 0 ? Date.now() : D.t0;
+  return alertsOn(country, a, D.i === 0 ? a + 3 * DAY : D.t0 + DAY).map(x => `<div class="ban on alert" role="alert">⚠️ <b>Official warning: ${esc((x.en || x).source)}</b><br><b>${esc((x.en || x).title)}</b><br>${esc((x.en || x).text)}<br><span class="note">Issued ${fmtDate(Date.parse(x.issued + "T12:00:00+04:00"))}. Follow the official bulletin for updates.</span></div>`).join("");
 }
 function banBanner(country) {
   const out = [];
@@ -546,7 +576,7 @@ function renderDay() {
   const dmax = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
   const davg = k => { const v = D.hours.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const lbl = D.i === 0 ? "Now" : far ? "Day maximum" : "At 7 AM";
-  let html = langHint() + iosHint() + banBanner(S.loc.country) + modeBar();
+  let html = alertBanner(S.loc.country) + langHint() + iosHint() + banBanner(S.loc.country) + modeBar();
   if (S.data.met) html += `<div class="card fade" id="metNote" style="font-size:13px;line-height:1.6">ℹ️ Weather is now from the backup source (<a href="https://api.met.no/" target="_blank" rel="noopener" style="color:var(--teal)">MET Norway</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:var(--teal)">CC BY 4.0</a>, processed). Gusts are estimated, and the forecast covers up to ${S.data.days.length} days.</div>`;
   if (S.dayIdx > 0) html += `<button class="btn ghost" id="backToday" style="margin-bottom:10px">← Back to today</button>`;
   const C = far ? null : castOf(D, S.loc, S.data.tides), shore = MODE() === "shore" && C;
@@ -1318,7 +1348,9 @@ $("#btnStar").onclick = () => {
 
 // ---------- التحميل ----------
 async function load() {
+  if (!S.alerts) S.alerts = store.get("alerts", []);
   if (!S.loc) return render();
+  loadAlerts();
   const key = "cache_" + S.loc.lat + "_" + S.loc.lng;
   const cached = store.get(key, null);
   S.loading = true; S.offline = false;
