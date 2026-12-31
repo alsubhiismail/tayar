@@ -365,3 +365,23 @@ return { h: "⚠️ تحذير رسمي — " + a.source, l: wrapLines(x, a.titl
 x.fillText(a.h, 960, ay + 64, 840) ⇒ x.fillText(a.h, 120, ay + 64, 840)
 x.fillText(l, 960, ay + 116 + i * 44) ⇒ x.fillText(l, 120, ay + 116 + i * 44)
 x.fillText(a.d, 960, ay + 116 + a.l.length * 44) ⇒ x.fillText(a.d, 120, ay + 116 + a.l.length * 44)
+`ريح بر قوية (${ ⇒ `Strong land wind (${
+` وهبّات ${SR(landTop.gust)}` : ""}). البحر يبان صافي من الشاطئ.` ⇒ `, gusts ${SR(landTop.gust)}` : ""}). The sea looks calm from the beach.`
+📏 كيف يحكم تيار؟</button> ⇒ 📏 How does Tayyar decide?</button>
+[["💨 الريح", w[0] ⇒ [["💨 Wind", w[0]
+["🌬️ الهبّات", w[1] ⇒ ["🌬️ Gusts", w[1]
+["🌊 الموج", w[2] + " م"] ⇒ ["🌊 Waves", w[2] + " m"]
+["لين " + SR(L.w), "لين " + SR(L.g), "لين " + L.s] ⇒ ["≤ " + SR(L.w), "≤ " + SR(L.g), "≤ " + L.s]
+["فوق " + SR(L.w), "فوق " + SR(L.g), "فوق " + L.s] ⇒ ["> " + SR(L.w), "> " + SR(L.g), "> " + L.s]
+<h2>📏 كيف يحكم تيار؟</h2> ⇒ <h2>📏 How does Tayyar decide?</h2>
+حكم طلعة القارب الصغير، لين 27 قدم.</p> ⇒ The verdict for small boats, up to 27 ft.</p>
+row("g", "اطلع ✅" ⇒ row("g", "Good to go ✅"
+row("y", "اطلع بحذر ⚠️" ⇒ row("y", "Go with caution ⚠️"
+row("r", "لا تطلع ⛔" ⇒ row("r", "Don't go out ⛔"
+• يكفي واحد منهم يتعدى الحد عشان يتغير الحكم. ⇒ • One value over its limit is enough to change the verdict.
+• الموج المتلاحق (أقل من 5 ثواني بين الموجة والثانية) حده ${LIM.y.wx} م بدل ${LIM.y.s} م. ⇒ • Short, choppy waves (under 5 seconds apart) have a limit of ${LIM.y.wx} m instead of ${LIM.y.s} m.
+• العواصف الرعدية: لا تطلع. ⇒ • Thunderstorms: don't go out.
+• وقت التحذير الرسمي للبحر ما يطلع «اطلع ✅». ⇒ • During an official sea warning you won't see "Good to go ✅".
+• ريح البر تخلي البحر يبان صافي عند الشاطئ، بس تسحب القارب للداخل. ⇒ • Land wind makes the sea look calm at the beach, but it pushes the boat out to sea.
+• الصيد من الشاطئ له حكم ثاني. ⇒ • Fishing from shore has its own verdict.
+هذي توقعات وتقدير، والقرار الأخير لك. ⇒ These are forecasts and estimates. The final decision is yours.

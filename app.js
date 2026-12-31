@@ -282,6 +282,9 @@ function seasonalNote(loc, t) {
     return "البحر المتوسط: المد فيه بالسنتيمترات، فالريح والموج هم الأهم في قرارك.";
   return "";
 }
+// حدود الحكم للقارب الصغير: ريح وهبّات بالعقدة، وموج بالمتر (wx: الموج المتلاحق، أقل من 5 ثواني). جدول «كيف يحكم تيار؟» يقرا منها
+const LIM = { g: { w: 10, g: 15, s: 0.6 }, y: { w: 15, g: 20, s: 1.0, wx: 0.8 } };
+const waveOK = h => h.wave == null || h.wave <= (h.waveper != null && h.waveper < 5 ? LIM.y.wx : LIM.y.s);
 function verdictOf(d, loc) {
   const day = d.hours.filter(h => { const hh = new Date(h.t).getHours(); return hh >= 5 && hh <= 19; });
   // اليوم: الحكم من الساعة الحالية وقدام (لين 7 المساء، أو 8 ساعات قدام إذا قرب الليل)، مب من الصبح اللي راح
@@ -293,8 +296,8 @@ function verdictOf(d, loc) {
   const wind = mx("wind"), gust = mx("gust"), wave = mx("wave");
   const note = seasonalNote(loc, d.t0);
   // الحدود محسوبة لقارب صغير لين 27 قدم (أغلب قوارب الصيد عندنا). الموج القصير الفترة (أقل من 5 ثواني) حاد ومتلاحق، فحده أقل
-  const ok = h => (h.wind == null || h.wind <= 10) && (h.gust == null || h.gust <= 15) && (h.wave == null || h.wave <= 0.6);
-  const fair = h => (h.wind == null || h.wind <= 15) && (h.gust == null || h.gust <= 20) && (h.wave == null || h.wave <= (h.waveper != null && h.waveper < 5 ? 0.8 : 1.0));
+  const ok = h => (h.wind == null || h.wind <= LIM.g.w) && (h.gust == null || h.gust <= LIM.g.g) && (h.wave == null || h.wave <= LIM.g.s);
+  const fair = h => (h.wind == null || h.wind <= LIM.y.w) && (h.gust == null || h.gust <= LIM.y.g) && waveOK(h);
   let level = hs.every(ok) ? "g" : hs.every(fair) ? "y" : "r";
   const storm = hs.find(h => h.code != null && h.code >= 95);
   const fog = hs.find(h => h.vis != null && h.vis < 1000);
@@ -356,7 +359,10 @@ function verdictOf(d, loc) {
         why += top && top.wave >= 0.3 ? ` ${sw}، فانتبه عند إنزال القارب من الشاطئ ورجوعه.` : "";
       }
     }
-    if (landTop) why += ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.`;
+    // الموج زين والمنع سببه ريح البر بس: نقولها من أول كلمة، لأن البحر يبان صافي من الشاطئ
+    if (landTop && level === "r" && hs.every(waveOK) && hs.filter(h => !fair(h)).every(h => land.includes(h)))
+      why = `ريح بر قوية (${SR(landTop.wind)} ${SU()}${landTop.gust != null ? ` وهبّات ${SR(landTop.gust)}` : ""}). البحر يبان صافي من الشاطئ.`;
+    else if (landTop) why += ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.`;
   }
   return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch, span };
 }
@@ -519,13 +525,14 @@ async function loadAlerts() {
 function capAlerts() {
   if (!S.data || !S.loc) return;
   S.data.days.forEach(d => {
-    const v = d.verdict0 || (d.verdict0 = d.verdict);
+    // إذا انحسب الحكم من جديد (اتجاه الساحل أو تغيير الوحدة) ناخذ الجديد
+    const v = d.verdict === d.capped ? d.verdict0 : d.verdict, put = x => { d.verdict0 = v; d.verdict = d.capped = x; };
     const on = alertsOn(S.loc.country, Math.max(d.t0, Date.now()), d.t0 + DAY).some(x => x.sea);
-    if (!on || v.trend || v.level === "x") { d.verdict = v; return; }
+    if (!on || v.trend || v.level === "x") return put(v);
     const why = "فيه تحذير رسمي ساري في هذا اليوم، فخذ حذرك. والتوقع عندنا: " + v.why;
-    if (v.level === "r") { d.verdict = { ...v, why }; return; }
+    if (v.level === "r") return put({ ...v, why });
     const cap = o => o && o.l === "g" ? { ...o, l: "y", t: "بحذر ⚠️" } : o;
-    d.verdict = { ...v, why, level: "y", ans: v.level === "g" || /✅/.test(v.ans) ? "اطلع بحذر ⚠️" + (/مبدئي/.test(v.ans) ? " (مبدئي)" : "") : v.ans, launch: v.launch ? { ...v.launch, harbor: cap(v.launch.harbor), beach: cap(v.launch.beach) } : v.launch };
+    put({ ...v, why, level: "y", ans: v.level === "g" || /✅/.test(v.ans) ? "اطلع بحذر ⚠️" + (/مبدئي/.test(v.ans) ? " (مبدئي)" : "") : v.ans, launch: v.launch ? { ...v.launch, harbor: cap(v.launch.harbor), beach: cap(v.launch.beach) } : v.launch });
   });
 }
 function alertsNow(country) {
@@ -594,7 +601,7 @@ function renderDay() {
   else html += `<div class="verdict ${vt} fade"><span class="tier">${D.tier.label}</span>
     <div class="q">${title} • ${fmtDate(D.t0)} — ${far ? "الاتجاه العام" : "أطلع ولا لا؟"}${V.span ? `<br><b style="font-size:13px">⏱️ ${V.span}</b>` : ""}</div>
     <div class="ans">${V.ans}</div>${V.launch ? `<div class="launch"><span class="${V.launch.harbor.l}">⚓ بالقارب من المرفأ: <b>${V.launch.harbor.t}</b></span><span class="${V.launch.beach.l}">🏖️ إنزال القارب من الشاطئ: <b>${V.launch.beach.t}</b></span></div>` : ""}<div class="why">${esc(V.why)}</div>
-    ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر.</div>` : ""}</div>`;
+    ${V.note ? `<div class="why" style="margin-top:8px;font-size:13px;opacity:.9">💡 ${esc(V.note)}</div>` : ""}${V.launch || V.level !== "x" ? `<div class="why" style="margin-top:6px;font-size:12px;opacity:.7">الحكم محسوب للقوارب الصغيرة لين 27 قدم، والقوارب الأكبر تتحمل أكثر.</div><button class="btn ghost" id="rulesBtn" style="margin-top:10px;padding:9px;font-size:14px">📏 كيف يحكم تيار؟</button>` : ""}</div>`;
   if (!far) {
     if (D.i === 0) html += nextDays();
   html += `<div class="card fade" id="actCard"><h3>مؤشر نشاط الأسماك <span class="note">${lbl}</span></h3><div class="gauge">
@@ -649,6 +656,7 @@ function renderDay() {
   if (shore && $("#tideCard") && $("#actCard")) $("#actCard").after($("#tideCard"));
   const hx = $("#iosHint button"); if (hx) hx.onclick = () => { store.set("hintOff", true); $("#iosHint").remove(); };
   if ($("#langHint")) { $("#langGo").onclick = () => setLang("en"); $("#langX").onclick = () => { store.set("langHint", true); $("#langHint").remove(); }; }
+  const rb = $("#rulesBtn"); if (rb) rb.onclick = rulesSheet;
   const bt = $("#backToday"); if (bt) bt.onclick = () => { S.dayIdx = 0; render(); };
   const hr = $("#hours .now"), hc = $("#hours"); if (hr && hc) hc.scrollLeft = hr.offsetLeft - hc.clientWidth / 2 + hr.clientWidth / 2;
 }
@@ -1286,6 +1294,14 @@ function openSheet(html, back) {
   $("#sheet").classList.remove("hidden");
   $("#sheetClose").onclick = closeSheet;
   if (back) $("#sheetBack").onclick = back;
+}
+function rulesSheet() {
+  const row = (c, t, w) => `<div class="verdict ${c}" style="padding:12px;margin-bottom:10px"><div class="ans" style="font-size:20px;margin:0 0 8px">${t}</div><div class="rl">${[["💨 الريح", w[0] + " " + SU()], ["🌬️ الهبّات", w[1] + " " + SU()], ["🌊 الموج", w[2] + " م"]].map(x => `<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join("")}</div></div>`;
+  const up = L => ["لين " + SR(L.w), "لين " + SR(L.g), "لين " + L.s], ov = L => ["فوق " + SR(L.w), "فوق " + SR(L.g), "فوق " + L.s];
+  openSheet(`<h2>📏 كيف يحكم تيار؟</h2><p class="note" style="margin-top:0">حكم طلعة القارب الصغير، لين 27 قدم.</p>
+    ${row("g", "اطلع ✅", up(LIM.g))}${row("y", "اطلع بحذر ⚠️", up(LIM.y))}${row("r", "لا تطلع ⛔", ov(LIM.y))}
+    <div class="card" style="font-size:14px;line-height:1.8;margin:0">• يكفي واحد منهم يتعدى الحد عشان يتغير الحكم.<br>• الموج المتلاحق (أقل من 5 ثواني بين الموجة والثانية) حده ${LIM.y.wx} م بدل ${LIM.y.s} م.<br>• العواصف الرعدية: لا تطلع.<br>• وقت التحذير الرسمي للبحر ما يطلع «اطلع ✅».<br>• ريح البر تخلي البحر يبان صافي عند الشاطئ، بس تسحب القارب للداخل.<br>• الصيد من الشاطئ له حكم ثاني.</div>
+    <p class="note">هذي توقعات وتقدير، والقرار الأخير لك.</p>`);
 }
 function closeSheet() { $("#sheet").classList.add("hidden"); }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
