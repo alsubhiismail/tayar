@@ -511,9 +511,12 @@ function capAlerts() {
     d.verdict = { ...v, why, level: "y", ans: v.level === "g" || /✅/.test(v.ans) ? "اطلع بحذر ⚠️" + (/مبدئي/.test(v.ans) ? " (مبدئي)" : "") : v.ans, launch: v.launch ? { ...v.launch, harbor: cap(v.launch.harbor), beach: cap(v.launch.beach) } : v.launch };
   });
 }
+function alertsNow(country) {
+  const D = S.data.days[S.dayIdx] || S.data.days[0], a = D.i === 0 ? Date.now() : D.t0;
+  return alertsOn(country, a, D.i === 0 ? a + 3 * DAY : D.t0 + DAY);
+}
 function alertBanner(country) {
-  const D = S.data.days[S.dayIdx], a = D.i === 0 ? Date.now() : D.t0;
-  return alertsOn(country, a, D.i === 0 ? a + 3 * DAY : D.t0 + DAY).map(x => `<div class="ban on alert" role="alert">⚠️ <b>تحذير رسمي — ${esc(x.source)}</b><br><b>${esc(x.title)}</b><br>${esc(x.text)}<br><span class="note">صدر ${fmtDate(Date.parse(x.issued + "T12:00:00+04:00"))}. تابع النشرة الرسمية لأي تحديث.</span></div>`).join("");
+  return alertsNow(country).map(x => `<div class="ban on alert" role="alert">⚠️ <b>تحذير رسمي — ${esc(x.source)}</b><br><b>${esc(x.title)}</b><br>${esc(x.text)}<br><span class="note">صدر ${fmtDate(Date.parse(x.issued + "T12:00:00+04:00"))}. تابع النشرة الرسمية لأي تحديث.</span></div>`).join("");
 }
 function banBanner(country) {
   const out = [];
@@ -1348,13 +1351,25 @@ async function shareCard() {
   // مربع الحكم يكبر على قد الكلام، والباقي ينزل تحته
   const ans = V.ans.replace(" (مبدئي)", ""); let ansPx = 70;
   x.font = F(800, ansPx); while (ansPx > 40 && x.measureText(ans).width > 840) x.font = F(800, --ansPx);
-  x.font = F(500, 32); const why = wrapLines(x, V.why, 840), dy = Math.max(0, (why.length - 2) * 44 + 6), H = 1350 + dy;
+  x.font = F(500, 32); const why = wrapLines(x, V.why, 840), dy = Math.max(0, (why.length - 2) * 44 + 6), H0 = 1350 + dy;
+  // التحذير الرسمي يطلع في الصورة بعد، فوق الحكم
+  const AL = alertsNow(S.loc.country).map(a => { x.font = F(500, 32); return { h: "⚠️ تحذير رسمي — " + a.source, l: wrapLines(x, a.title + ". " + a.text, 840), d: "صدر " + fmtDate(Date.parse(a.issued + "T12:00:00+04:00")) }; });
+  const alH = a => 146 + a.l.length * 44, ah = AL.reduce((n, a) => n + alH(a) + 24, 0), H = H0 + ah;
   cv.height = H; x.direction = "rtl";
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0f4a73"); g.addColorStop(1, "#04121f"); x.fillStyle = g; x.fillRect(0, 0, 1080, H);
   x.textAlign = "right"; x.fillStyle = "#eaf4ff";
   x.font = F(800, 64); x.fillText("تيار", 1000, 120); x.font = F(500, 32); x.fillStyle = "#8fb0cf"; x.fillText("حالة البحر للصياد", 1000, 168);
   x.font = F(700, 46); x.fillStyle = "#eaf4ff"; x.fillText("📍 " + S.loc.name, 1000, 270);
   x.font = F(500, 34); x.fillStyle = "#8fb0cf"; x.fillText(`${fmtDay(D.t0)} ${fmtDate(D.t0)}${V.span ? " • " + V.span : ""}`, 1000, 322);
+  let ay = 370;
+  AL.forEach(a => {
+    x.fillStyle = "#4a1420"; roundRect(x, 80, ay, 920, alH(a), 36); x.fill(); x.strokeStyle = "#ff4d5e"; x.lineWidth = 3; x.stroke();
+    x.fillStyle = "#fff"; x.font = F(800, 40); x.fillText(a.h, 960, ay + 64, 840);
+    x.font = F(500, 32); a.l.forEach((l, i) => x.fillText(l, 960, ay + 116 + i * 44));
+    x.fillStyle = "#d9a9b1"; x.font = F(500, 28); x.fillText(a.d, 960, ay + 116 + a.l.length * 44);
+    ay += alH(a) + 24;
+  });
+  x.translate(0, ah);
   const col = { g: "#0f6b45", y: "#7a5c0c", r: "#7d1626", x: "#2c3e55" }[V.level];
   x.fillStyle = col; roundRect(x, 80, 370, 920, 230 + dy, 36); x.fill();
   x.fillStyle = "#fff"; x.font = F(800, ansPx); x.fillText(ans, 960, 465);
