@@ -360,7 +360,7 @@ function verdictOf(d, loc) {
     }
     // الموج زين والمنع سببه ريح البر بس: نقولها من أول كلمة، لأن البحر يبان صافي من الشاطئ
     if (landTop && level === "r" && hs.every(waveOK) && hs.filter(h => !fair(h)).every(h => land.includes(h)))
-      why = `ريح بر قوية (${SR(landTop.wind)} ${SU()}${landTop.gust != null ? ` وهبّات ${SR(landTop.gust)}` : ""}). البحر يبان صافي من الشاطئ، بس الريح تسحب القارب الصغير للداخل ويصعب الرجوع.`;
+      why = `ريح بر قوية (${SR(landTop.wind)} ${SU()}${landTop.gust != null ? ` وهبّات ${SR(landTop.gust)}` : ""}). البحر يبان صافي من الشاطئ.`;
     else if (landTop) why += ` ⚠️ الريح تهب من البر للبحر (${SR(landTop.wind)} ${SU()} الساعة ${fmtH(landTop.t)}): الشاطئ يبان هادي، بس تسحب القارب الصغير والكاياك للداخل ويصعب الرجوع.`;
   }
   return { level, ans: d.tier.c === "y" ? ans + " (مبدئي)" : ans, why: why + extra, note, launch, span };
