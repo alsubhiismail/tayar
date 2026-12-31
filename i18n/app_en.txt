@@ -361,3 +361,7 @@ if (/^ar/i.test(navigator.language || "ar") || store.get("langHint", false) || l
 "اطلع بحذر ⚠️" + (/مبدئي/.test(v.ans) ? " (مبدئي)" : "") ⇒ "Go with caution ⚠️" + (/early view/.test(v.ans) ? " (early view)" : "")
 <b>تحذير رسمي — ${esc(x.source)}</b><br><b>${esc(x.title)}</b><br>${esc(x.text)}<br><span class="note">صدر ${ ⇒ <b>Official warning: ${esc((x.en || x).source)}</b><br><b>${esc((x.en || x).title)}</b><br>${esc((x.en || x).text)}<br><span class="note">Issued ${
 . تابع النشرة الرسمية لأي تحديث.</span> ⇒ . Follow the official bulletin for updates.</span>
+return { h: "⚠️ تحذير رسمي — " + a.source, l: wrapLines(x, a.title + ". " + a.text, 840), d: "صدر " + ⇒ const e = a.en || a; return { h: "⚠️ Official warning: " + e.source, l: wrapLines(x, e.title + ". " + e.text, 840), d: "Issued " +
+x.fillText(a.h, 960, ay + 64, 840) ⇒ x.fillText(a.h, 120, ay + 64, 840)
+x.fillText(l, 960, ay + 116 + i * 44) ⇒ x.fillText(l, 120, ay + 116 + i * 44)
+x.fillText(a.d, 960, ay + 116 + a.l.length * 44) ⇒ x.fillText(a.d, 120, ay + 116 + a.l.length * 44)
